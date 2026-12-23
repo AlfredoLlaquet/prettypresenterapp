@@ -452,7 +452,13 @@ void Panel::mouseDoubleClickEvent(QMouseEvent *e)
 {
     if (!editing && e->button()==Qt::LeftButton && track.valid()) emit details();
 }
-void Panel::closeEvent(QCloseEvent *e) { e->ignore(); emit hideRequested(); }
+void Panel::closeEvent(QCloseEvent *event)
+{
+    // The app stays in the tray after the last window closes. Rejecting this
+    // event would also cancel an explicit Quit while another window is open.
+    event->accept();
+    emit hideRequested();
+}
 void Panel::keyPressEvent(QKeyEvent *e)
 {
     if (e->key()==Qt::Key_Menu || e->key()==Qt::Key_F10) emit menuRequested(mapToGlobal(menuButton().center()));

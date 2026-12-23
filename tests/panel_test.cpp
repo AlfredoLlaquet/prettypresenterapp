@@ -2,9 +2,11 @@
 
 #include <QApplication>
 #include <QDebug>
+#include <QDialog>
 #include <QDir>
 #include <QMouseEvent>
 #include <QTemporaryDir>
+#include <QTimer>
 
 int main(int argc, char **argv)
 {
@@ -62,5 +64,21 @@ int main(int argc, char **argv)
     if (panel.selection!=2 || panel.design.elements.at(2).box==before) return 6;
     if (panel.design.elements.at(2).box!=Design::read(panel.design.serialize()).elements.at(2).box) return 7;
     qInfo() << "Rendered four layouts, restored the field settings, checked playback controls and moved the song title.";
-    return 0;
+    // Closing just the panel must leave it available for a second launch.
+    // A close event must also let an explicit Quit finish, even with history open.
+    app.setQuitOnLastWindowClosed(false);
+    QObject::connect(&panel, &Panel::hideRequested, &panel, &Panel::hide);
+    if (!panel.close() || panel.isVisible()) {
+        qCritical() << "The panel rejected the close event.";
+        return 8;
+    }
+    panel.show();
+    QDialog history;
+    history.show();
+    QTimer::singleShot(0, &app, &QApplication::quit);
+    QTimer::singleShot(3000, &app, [] {
+        qCritical() << "The music panel prevented the application from quitting.";
+        QCoreApplication::exit(9);
+    });
+    return app.exec();
 }

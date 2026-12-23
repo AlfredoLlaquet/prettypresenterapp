@@ -51,6 +51,6 @@ Before sending an AI request, the app saves the attempt and the requested entrie
 
 ## Implementation and tests
 
-The app shares its SQLite connection with listening history. The `catalog_entries` table keeps downloaded facts and manual edits in separate columns. The `catalog_usage` table counts daily AI requests. The [encyclopedia implementation](../src/encyclopedia.cpp) reads the latest edits again before committing a network reply. It spaces MusicBrainz requests at least 1.1 seconds apart and identifies the application in the request header.
+The app shares its SQLite connection with listening history. The `catalog_entries` table keeps downloaded facts and manual edits in separate columns. The `catalog_usage` table counts daily AI requests. The [encyclopedia implementation](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/blob/v0.1.0/src/encyclopedia.cpp) reads the latest edits again before committing a network reply. It spaces MusicBrainz requests at least 1.1 seconds apart and identifies the application in the request header.
 
-The [encyclopedia test](../tests/encyclopedia_test.cpp) uses a temporary database and simulated replies for all five services, including the local server. It exercises matching, credential handling, protected corrections, usage limits and recovery across restarts. It makes no requests to external services.
+The [encyclopedia test](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/blob/v0.1.0/tests/encyclopedia_test.cpp) uses a temporary database and simulated replies for all five services, including the local server. It exercises matching, credential handling, protected corrections, usage limits and recovery across restarts. It makes no requests to external services.

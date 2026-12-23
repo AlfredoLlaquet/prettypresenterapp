@@ -22,6 +22,10 @@ On Debian 13 with KDE Plasma 6 running on Wayland, a simulated browser followed 
 
 The FreeBSD download from run 6 also passed a test on a fresh FreeBSD 15.2 Quarterly desktop with 100,000 simulated listens across 10,000 recordings. Playing one recording again raised its count from ten to eleven. Searching by title and artist returned the eleven dates, and the previous play excluded the current listen. On Debian the revised package supported dragging, resizing, the tray menu and recovery from click-through on a second launch.
 
+The same FreeBSD session exposed a problem when quitting with listening history open. Rejecting the panel’s close event could leave the app running. The panel now accepts the event. The application stays active when someone closes just the panel because Qt’s automatic quit on the last window is disabled. The panel test checks closing, reopening and quitting with a second window open. On FreeBSD, check the installed program again with both **Quit app** in Settings and **Quit Pretty Music Presenter** on the panel menu.
+
+The queued Apple silicon jobs in runs 6 and [8](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51458687447) were canceled after the FreeBSD finding. All packages need the updated panel and test.
+
 Verify all six packages before publishing. The [manual runs](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/workflows/release.yml) record the source revision, individual test outcomes and checksums for the release.
 
 ## Design decisions
@@ -43,7 +47,7 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 - Use ordinary American English throughout. Name the program, control, file or command the reader needs. Check the instructions against the actual interface. Keep internal deliberations private. Describe how to use, test and maintain the app. Write public release notes about shipped behavior.
 - Keep the interface responsive. Follow one player at a time. Store listens independently of the threshold. Editing a catalog entry protects the checked fields across refreshes. The app can show a saved recording while continuing to observe the current one. Keep secrets and personal logs out of public diagnostics.
 - Test the behavior affected by a change. Verify the actual installed files and any interactions that depend on the operating system. Preserve completed checks and avoid repeating unaffected work. Before a long unattended operation, save the current state, record what is pending and add the run number when available.
-- The [README](README.md) contains installation and build instructions. Maintain its attribution, contents, author section and closing technical section. Keep pictures and direct download links current.
+- The [README](README.md) contains installation and build instructions. Maintain its attribution, contents, author section and closing technical section. Keep pictures and direct download links current. Link to the release tag for source files the binary packages omit so the installed guides can reach them too.
 
 ## File map
 
