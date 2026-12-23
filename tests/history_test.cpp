@@ -1,0 +1,239 @@
+#include "history.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDateEdit>
+#include <QDialog>
+#include <QEventLoop>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <cstdio>
+
+#define CHECK(condition) do { \
+    if (!(condition)) { \
+        std::fprintf(stderr, "History test failed at line %d: %s\n", __LINE__, #condition); \
+        return 1; \
+    } \
+} while (false)
+
+// Replay the player notifications in order without depending on processor speed.
+class HistoryTestClock {
+public:
+    explicit HistoryTestClock(History &history) : owner(history) {}
+    void send(const Track &track, qint64 elapsed = 1000)
+    {
+        now += elapsed;
+        owner.observeAt(track, now, epoch + now);
+    }
+    const qint64 epoch = QDateTime(QDate(2025, 6, 8), QTime(12, 0)).toMSecsSinceEpoch();
+    qint64 now = 0;
+    History &owner;
+};
+
+static Track song(const QString &title, const QString &artist = "An Artist")
+{
+    Track track;
+    track.title = title;
+    track.artist = artist;
+    track.album = "One";
+    track.source = "Player A";
+    track.durationMs = 180000;
+    track.positionMs = 0;
+    track.playing = true;
+    return track;
+}
+
+static qint64 scalar(const QString &sql)
+{
+    QSqlQuery query;
+    if (!query.exec(sql) || !query.next())
+        return -1;
+    return query.value(0).toLongLong();
+}
+
+static void waitForSearch()
+{
+    QEventLoop loop;
+    QTimer::singleShot(310, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+int main(int argc, char **argv)
+{
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    if (qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
+        && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+#endif
+    QApplication app(argc, argv);
+    QTemporaryDir directory;
+    CHECK(directory.isValid());
+    const auto path = directory.filePath("Listening history.sqlite");
+    int failures = 0;
+    {
+        History history;
+        QObject::connect(&history, &History::problem, [&failures](const QString &message) {
+            std::fprintf(stderr, "%s\n", qPrintable(message));
+            ++failures;
+        });
+        CHECK(history.open(path));
+        HistoryTestClock clock(history);
+        auto first = song("It’s a song");
+        first.playing = false;
+        clock.send(first, 0);
+        CHECK(scalar("SELECT COUNT(*) FROM history_play") == 0);
+
+        history.setThreshold(3);
+        first.playing = true;
+        clock.send(first, 0);
+        CHECK(scalar("SELECT COUNT(*) FROM history_play") == 1);
+        CHECK(history.stats(first).plays == 0);
+        first.positionMs = 90000;
+        clock.send(first);
+        first.positionMs = 25000; // Seeking backward must not create another play.
+        clock.send(first);
+        CHECK(history.stats(first).artistMs == 2000);
+        first.playing = false;
+        clock.send(first);
+        clock.send(first, 100000);
+        first.playing = true;
+        clock.send(first);
+        Stats results = history.stats(first);
+        CHECK(results.plays == 1 && results.rank == 1 && results.artistMs == 3000);
+        CHECK(results.first.toMSecsSinceEpoch() == clock.epoch);
+        CHECK(!results.previous.isValid());
+
+        // A brief loss of the media session leaves no duplicate row or invented listening time.
+        clock.send({});
+        first.id = "new transient identifier";
+        first.source = "Player B";
+        clock.send(first);
+        CHECK(history.stats(first).artistMs == 4000);
+        first.positionMs = 179600;
+        clock.send(first);
+        first.positionMs = 600;
+        clock.send(first);
+        CHECK(scalar("SELECT COUNT(*) FROM history_play") == 2);
+        CHECK(history.stats(first).plays == 1);
+        CHECK(history.stats(first).previous.toMSecsSinceEpoch() == clock.epoch);
+        clock.send(first, 3000);
+        CHECK(history.stats(first).plays == 2);
+        CHECK(history.stats(first).artistMs == 9000);
+
+        auto second = song("Más música");
+        second.album.clear();
+        clock.send(second);
+        CHECK(history.stats(second).plays == 0);
+        second.album = "Two";
+        clock.send(second);
+        CHECK(scalar("SELECT COUNT(*) FROM history_play") == 3);
+        clock.send({});
+        clock.send({}, 3000);
+        CHECK(history.stats(second).plays == 0);
+        CHECK(history.stats(second).artistMs == 12000);
+        history.setThreshold(2);
+        CHECK(history.stats(second).plays == 1 && history.stats(second).rank == 2);
+        history.setThreshold(0);
+        CHECK(history.stats(first).plays == 2 && history.stats(first).rank == 1);
+        CHECK(history.stats(first).artistMs == 12000);
+        CHECK(scalar("SELECT COUNT(*) FROM history_play") == 3);
+
+        Info facts;
+        facts.genre = "Rock 'n' roll";
+        facts.country = "España";
+        facts.year = "1967";
+        history.rememberInfo(second, facts);
+        CHECK(scalar("SELECT COUNT(*) FROM history_recording WHERE year='1967'") == 1);
+        CHECK(scalar("SELECT COUNT(*) FROM history_artist WHERE country='España'") == 1);
+
+        // A recording on a different album and an artist with a different spelling stay separate.
+        auto live = first;
+        live.album = "Live";
+        clock.send(live);
+        clock.send(song("It’s a song", "AN ARTIST"));
+        CHECK(history.stats(first).plays == 2 && history.stats(live).plays == 1);
+        CHECK(history.stats(song("It’s a song", "AN ARTIST")).plays == 1);
+        auto anonymous = song("Don't drop me [100%_]", {});
+        anonymous.album.clear();
+        clock.send(anonymous);
+        clock.send(anonymous);
+        CHECK(history.stats(anonymous).plays == 1 && !history.stats(anonymous).rank);
+        CHECK(!failures);
+    }
+    // Close the default SQL connection explicitly to check persistence across launches.
+    const auto connection = QSqlDatabase::database().connectionName();
+    QSqlDatabase::database().close();
+    QSqlDatabase::removeDatabase(connection);
+    {
+        History history;
+        CHECK(history.open(path));
+        CHECK(scalar("SELECT COUNT(*) FROM history_play") == 6);
+        CHECK(scalar("SELECT heard_ms FROM history_play ORDER BY id DESC LIMIT 1") == 1000);
+        CHECK(history.stats(song("It’s a song")).plays == 2);
+        HistoryTestClock clock(history);
+        for (int i = 0; i < 101; ++i)
+            clock.send(song(QStringLiteral("Track %1").arg(i), "Guest artist"));
+        history.showWindow();
+        QDialog *window = nullptr;
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (widget->isVisible() && widget->findChild<QTableWidget *>())
+                window = qobject_cast<QDialog *>(widget);
+        CHECK(window);
+        auto *table = window->findChild<QTableWidget *>();
+        auto *search = window->findChild<QLineEdit *>("historySearch");
+        auto *kind = window->findChild<QComboBox *>();
+        auto buttons = window->findChildren<QPushButton *>();
+        auto button = [buttons](const QString &text) -> QPushButton * {
+            for (auto *candidate : buttons)
+                if (candidate->text() == text)
+                    return candidate;
+            return nullptr;
+        };
+        CHECK(table && search && kind && button("Older") && button("Newer"));
+        CHECK(table->rowCount() == 100 && table->item(0, 1)->text() == "Track 100");
+        button("Older")->click();
+        CHECK(table->rowCount() == 7 && !button("Older")->isEnabled());
+        button("Newer")->click();
+        CHECK(table->rowCount() == 100);
+        search->setText(QStringLiteral("ESPAN\u0303A 1967 MÁS MÚSIC"));
+        waitForSearch();
+        CHECK(table->rowCount() == 1 && table->item(0, 1)->text() == "Más música");
+        Track selected;
+        QObject::connect(&history, &History::selected, [&selected](const Track &track) { selected = track; });
+        CHECK(button("Show song details"));
+        button("Show song details")->click();
+        CHECK(selected.title == "Más música" && selected.album == "Two");
+        search->setText("100%_");
+        waitForSearch();
+        CHECK(table->rowCount() == 1 && table->item(0, 1)->text().contains("Don't"));
+        search->setText("Guest");
+        history.setThreshold(3);
+        kind->setCurrentIndex(1);
+        waitForSearch();
+        CHECK(table->rowCount() == 0);
+        kind->setCurrentIndex(2);
+        auto *dates = window->findChild<QCheckBox *>();
+        CHECK(dates);
+        dates->setChecked(true);
+        for (auto *date : window->findChildren<QDateEdit *>())
+            date->setDate(QDate(2025, 6, 8));
+        waitForSearch();
+        CHECK(table->rowCount() == 100);
+        for (auto *date : window->findChildren<QDateEdit *>())
+            date->setDate(QDate(2025, 6, 7));
+        waitForSearch();
+        CHECK(table->rowCount() == 0);
+        CHECK(button("Clear filters"));
+        button("Clear filters")->click();
+        CHECK(table->rowCount() == 100);
+        CHECK(history.lastError().isEmpty());
+    }
+    std::puts("Listening history and its window passed all checks.");
+    return 0;
+}

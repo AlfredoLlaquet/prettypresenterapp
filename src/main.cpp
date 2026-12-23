@@ -1,0 +1,538 @@
+#include "panel.h"
+#include "players.h"
+#include "encyclopedia.h"
+#include "history.h"
+#include "appearance.h"
+
+#include <QApplication>
+#include <QBuffer>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QImageReader>
+#include <QLabel>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QLockFile>
+#include <QMenu>
+#include <QMessageBox>
+#include <QNetworkAccessManager>
+#include <QNetworkDiskCache>
+#include <QNetworkReply>
+#include <QPointer>
+#include <QPushButton>
+#include <QScreen>
+#include <QScrollBar>
+#include <QSettings>
+#include <QSpinBox>
+#include <QStandardPaths>
+#include <QSystemTrayIcon>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QTextBrowser>
+#include <QTimer>
+#include <QVBoxLayout>
+
+namespace {
+const auto product = QStringLiteral("Pretty Music Presenter™");
+
+bool same(const Track &a, const Track &b)
+{
+    return a.title==b.title && a.artist==b.artist && a.album==b.album;
+}
+
+void bringForward(QWidget &w)
+{
+    w.showNormal();
+    w.raise();
+    w.activateWindow();
+}
+
+class Artwork : public QObject {
+    Panel &panel;
+    QNetworkAccessManager network;
+    QPointer<QNetworkReply> inFlight;
+    QString current;
+    static constexpr int limit = 12 * 1024 * 1024;
+
+    void decode(QIODevice &device)
+    {
+        QImageReader reader(&device);
+        reader.setAutoTransform(true);
+        const auto size = reader.size();
+        if (size.isEmpty() || qint64(size.width())*size.height()>40000000) return;
+        if (size.width()>1024 || size.height()>1024)
+            reader.setScaledSize(size.scaled(1024,1024,Qt::KeepAspectRatio));
+        panel.setCover(reader.read());
+    }
+public:
+    explicit Artwork(Panel &view) : panel(view)
+    {
+        auto *cache = new QNetworkDiskCache(&network);
+        cache->setCacheDirectory(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/covers");
+        cache->setMaximumCacheSize(128 * 1024 * 1024);
+        network.setCache(cache);
+    }
+
+    void load(const QString &address, bool allowRemote)
+    {
+        const QUrl url(address);
+        const bool remote = allowRemote && url.scheme()=="https" && url.userInfo().isEmpty();
+        const auto next = remote || url.isLocalFile() ? address : QString();
+        if (current==next) return;
+        current = next;
+        if (inFlight) inFlight->abort();
+        panel.setCover({});
+        if (next.isEmpty()) return;
+        if (url.isLocalFile()) {
+            if (!url.host().isEmpty() || url.toLocalFile().startsWith("//")) return;
+            QFile file(url.toLocalFile());
+            if (QFileInfo(file).isFile() && file.size()<=limit && file.open(QIODevice::ReadOnly)) decode(file);
+            return;
+        }
+        QNetworkRequest req(url);
+        req.setAttribute(QNetworkRequest::CacheLoadControlAttribute,QNetworkRequest::PreferCache);
+        req.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
+        req.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
+        req.setRawHeader("User-Agent","PrettyMusicPresenter/0.1.0 (https://github.com/AlfredoLlaquet/prettymusicpresenterapp)");
+        req.setTransferTimeout(15000);
+        auto *reply = network.get(req);
+        inFlight = reply;
+        reply->setReadBufferSize(limit+1);
+        connect(reply,&QNetworkReply::readyRead,reply,[reply] {
+            if (reply->bytesAvailable()>limit) reply->abort();
+        });
+        connect(reply,&QNetworkReply::finished,this,[this,reply,next]{
+            reply->deleteLater();
+            if (reply!=inFlight || current!=next || reply->error()!=QNetworkReply::NoError || reply->bytesAvailable()>limit) return;
+            auto bytes = reply->readAll();
+            QBuffer buf(&bytes);
+            buf.open(QIODevice::ReadOnly);
+            decode(buf);
+        });
+    }
+};
+
+class Presenter : public QObject {
+    QSettings settings;
+    Panel panel;
+    Artwork artwork{panel};
+    History history;
+    Encyclopedia book;
+    Players players;
+    QSystemTrayIcon tray{QApplication::windowIcon()};
+    QMenu menu;
+    QDialog preferences;
+    QTabWidget *tabs = new QTabWidget;
+    QTextBrowser *activity = new QTextBrowser;
+    QComboBox *source = new QComboBox;
+    QLabel *latest = new QLabel;
+    QCheckBox *above = new QCheckBox("Always on top");
+    QCheckBox *lock = new QCheckBox("Lock the position and size");
+    QCheckBox *passthrough = new QCheckBox("Send clicks through the panel to the window underneath");
+    QCheckBox *hideIdle = new QCheckBox("Hide the panel when the player has no song");
+    QCheckBox *loadRemote = new QCheckBox("Allow the panel to download cover images over HTTPS");
+    QCheckBox *showPhoto = new QCheckBox("Prefer an artist photo when one is available");
+    QTimer tick, persist;
+    Track live, shown;
+    Info facts;
+    QString databasePath, preferred;
+    bool hidden = false, session = false, available = false;
+    QString lastProblem;
+    QDateTime lastNotice;
+
+    void issue(QString message)
+    {
+        auto now = QDateTime::currentDateTime();
+        if (lastProblem==message && lastNotice.secsTo(now)<30) return;
+        lastProblem = message;
+        lastNotice = now;
+        panel.stalled = true;
+        panel.update();
+        activity->append((now.toString("yyyy-MM-dd hh:mm:ss  ")+message).toHtmlEscaped());
+        tray.setToolTip(message.left(125));
+    }
+    void save()
+    {
+        settings.setValue("design",panel.design.serialize());
+        settings.setValue("position",panel.saveGeometry());
+        settings.sync();
+    }
+    void keepOnScreen()
+    {
+        for (auto *screen : QGuiApplication::screens()) {
+            auto visible = screen->availableGeometry().intersected(panel.geometry());
+            if (visible.width()>=100 && visible.height()>=45) return;
+        }
+        if (auto *screen=QGuiApplication::primaryScreen())
+            panel.move(screen->availableGeometry().topLeft()+QPoint(40,40));
+    }
+    void options()
+    {
+        panel.setOptions(above->isChecked(),lock->isChecked(),passthrough->isChecked()&&!panel.editing);
+    }
+    void repaintPanel()
+    {
+        panel.present(shown,facts,history.stats(shown));
+        QString image = showPhoto->isChecked() && !facts.photoUrl.isEmpty() ? facts.photoUrl :
+                        !facts.coverUrl.isEmpty() ? facts.coverUrl : shown.artUrl;
+        artwork.load(image,loadRemote->isChecked());
+        bool visible = !hidden && (shown.valid() || !hideIdle->isChecked() || panel.editing);
+        if (visible != panel.isVisible()) panel.setVisible(visible);
+        latest->setText(live.valid() ? QString("%1   ·   %2").arg(live.artist,live.title) : "Waiting for a player to report a song.");
+    }
+    void display(Track track)
+    {
+        shown = track;
+        facts = available ? book.lookup(shown) : Info{};
+        if (available && shown.valid()) history.rememberInfo(shown,facts);
+        repaintPanel();
+    }
+    void update(Track next)
+    {
+        bool newSong = !same(live,next);
+        bool began = !live.playing && next.playing;
+        live = next;
+        history.observe(live);
+        if (newSong && !panel.stalled)
+            tray.setToolTip(live.valid() ? (live.title+" — "+live.artist).left(125) : product);
+        if (panel.pinned) return;
+        if (newSong || began) display(live);
+        else { shown=live; repaintPanel(); }
+    }
+    void pin(Track track)
+    {
+        if (!track.valid()) return;
+        panel.pinned = true;
+        hidden = false;
+        display(track);
+        panel.show();
+        panel.raise();
+    }
+    void unpin()
+    {
+        panel.pinned = false;
+        display(live);
+    }
+    void details()
+    {
+        if (!shown.valid()) return;
+        const Track track = shown;
+        auto *dialog = new QDialog;
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle("Song details");
+        auto *layout = new QVBoxLayout(dialog);
+        auto *text = new QTextBrowser;
+        layout->addWidget(text);
+        auto render = [=](const Info &i) {
+            const Stats stats = history.stats(track);
+            auto add = [](QString label,QString value) {
+                if (value.isEmpty()) return QString();
+                return "<p><b>"+label+"</b> &nbsp; "+value.toHtmlEscaped()+"</p>";
+            };
+            auto date = [](const QDateTime &t) {
+                return t.isValid()?QLocale().toString(t.toLocalTime(),QLocale::ShortFormat):QString();
+            };
+            QString html = "<h2>"+track.title.toHtmlEscaped()+"</h2>"+add("Artist",track.artist)+
+                add("Album",track.album)+add("Recording first released",i.year)+add("Album released",i.albumYear)+
+                add("Genre",i.genre)+add("Country",i.country)+add("Formed",i.formed)+
+                "<p>"+i.biography.toHtmlEscaped().replace("\n","<br>")+"</p>"+add("Related artists",i.related)+
+                "<hr>"+add("Plays",QString::number(stats.plays))+add("First play",date(stats.first))+
+                add("Previous play",date(stats.previous))+add("Rank for this artist",stats.rank?QString::number(stats.rank):QString())+
+                add("Time with this artist",track.artist.isEmpty()?QString():QString("%1 h %2 min").arg(stats.artistMs/3600000).arg(stats.artistMs/60000%60));
+            int where = text->verticalScrollBar()->value();
+            text->setHtml(html);
+            text->verticalScrollBar()->setValue(where);
+        };
+        render(facts);
+        connect(&book,&Encyclopedia::updated,dialog,[=](Track changed,Info i){if(same(track,changed)) render(i);});
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+        auto *edit = buttons->addButton("Edit music information",QDialogButtonBox::ActionRole);
+        edit->setEnabled(available);
+        connect(edit,&QPushButton::clicked,dialog,[this,track]{book.edit(track);});
+        connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::close);
+        layout->addWidget(buttons);
+        dialog->resize(480,490);
+        dialog->show();
+    }
+    void refreshSources()
+    {
+        auto choices = players.sources();
+        if (!preferred.isEmpty() && !choices.contains(preferred)) choices.prepend(preferred);
+        QSignalBlocker block(source);
+        source->clear();
+        source->addItem("Follow the active player",QString());
+        for (auto &s : choices) source->addItem(s,s);
+        source->setCurrentIndex(qMax(0,source->findData(preferred)));
+    }
+    void showSettings(int index = 0)
+    {
+        refreshSources();
+        tabs->setCurrentIndex(index);
+        bringForward(preferences);
+        if (index==3) {panel.stalled=false; panel.update(); tray.setToolTip(product);}
+    }
+    void buildSettings()
+    {
+        preferences.setWindowTitle("Pretty Music Presenter™ Settings");
+        preferences.resize(640,610);
+        auto *container = new QVBoxLayout(&preferences);
+        container->addWidget(tabs);
+        auto *general = new QWidget;
+        auto *form = new QFormLayout(general);
+        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        auto *brand = new QHBoxLayout;
+        auto *avatar = new QLabel;
+        avatar->setPixmap(QApplication::windowIcon().pixmap(60,60));
+        brand->addWidget(avatar);
+        auto *identity = new QLabel("<b>Pretty Music Presenter™</b> &nbsp; 0.1.0<br>Created and directed by Alfredo Llaquet-Alsina.<br>Implemented by ChatGPT.");
+        brand->addWidget(identity);
+        brand->addStretch();
+        form->addRow(brand);
+        latest->setTextFormat(Qt::PlainText);
+        latest->setWordWrap(true);
+        form->addRow("Now playing",latest);
+        preferred = settings.value("player").toString();
+        players.setPreferred(preferred);
+        auto *sources = new QHBoxLayout;
+        sources->addWidget(source,1);
+        auto *find = new QPushButton("Find players");
+        sources->addWidget(find);
+        form->addRow("Player",sources);
+        connect(find,&QPushButton::clicked,this,[this]{refreshSources();});
+        connect(source,&QComboBox::activated,this,[this]{
+            preferred = source->currentData().toString();
+            settings.setValue("player",preferred);
+            players.setPreferred(preferred);
+        });
+        auto *seconds = new QSpinBox;
+        seconds->setRange(0,86400);
+        seconds->setSuffix(" seconds");
+        seconds->setValue(settings.value("threshold",0).toInt());
+        history.setThreshold(seconds->value());
+        connect(seconds,&QSpinBox::valueChanged,this,[this](int n){
+            settings.setValue("threshold",n);
+            history.setThreshold(n);
+            repaintPanel();
+        });
+        form->addRow("Count a play after",seconds);
+        auto *tip = new QLabel("The history keeps shorter listens too. Zero counts every listen. Launch the app again to recover a hidden or unclickable panel.");
+        tip->setWordWrap(true);
+        form->addRow(tip);
+        auto option = [&](QCheckBox *box,QString key,bool fallback=false) {
+            box->setChecked(settings.value(key,fallback).toBool());
+            form->addRow(box);
+            connect(box,&QCheckBox::toggled,this,[this,box,key]{
+                settings.setValue(key,box->isChecked());
+                options();
+                repaintPanel();
+            });
+        };
+        option(above,"above");
+        option(lock,"lock");
+        option(passthrough,"passThrough");
+        option(hideIdle,"hideIdle");
+        option(loadRemote,"remoteArt",true);
+        option(showPhoto,"photo");
+        auto *db = new QLabel(QDir::toNativeSeparators(databasePath));
+        db->setTextFormat(Qt::PlainText);
+        db->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        db->setWordWrap(true);
+        form->addRow("Local database",db);
+        auto *help = new QPushButton("Read the illustrated guide");
+        connect(help,&QPushButton::clicked,this,[]{
+            QDesktopServices::openUrl(QUrl("https://github.com/AlfredoLlaquet/prettymusicpresenterapp#readme"));
+        });
+        form->addRow(help);
+        tabs->addTab(general,"General");
+        tabs->addTab(appearanceEditor(panel),"Layout");
+        tabs->addTab(book.settingsWidget(),"Encyclopedia");
+        tabs->setTabEnabled(2,available);
+        auto *events = new QWidget;
+        auto *log = new QVBoxLayout(events);
+        activity->document()->setMaximumBlockCount(400);
+        log->addWidget(activity);
+        auto *copy = new QPushButton("Copy messages");
+        connect(copy,&QPushButton::clicked,this,[this]{ QApplication::clipboard()->setText(activity->toPlainText()); });
+        log->addWidget(copy);
+        tabs->addTab(events,"Messages");
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+        connect(buttons,&QDialogButtonBox::rejected,&preferences,&QDialog::close);
+        auto *reset = buttons->addButton("Show panel",QDialogButtonBox::ActionRole);
+        connect(reset,&QPushButton::clicked,this,[this]{recover();});
+        auto *quit = buttons->addButton("Quit app",QDialogButtonBox::ActionRole);
+        connect(quit,&QPushButton::clicked,qApp,&QApplication::quit);
+        container->addWidget(buttons);
+        connect(&preferences,&QDialog::finished,this,[this]{
+            panel.setEditing(false);
+            emit panel.changed();
+            save();
+        });
+        connect(tabs,&QTabWidget::currentChanged,this,[this](int i){
+            if (i==3) {panel.stalled=false; panel.update(); tray.setToolTip(product);}
+        });
+    }
+    void configureMenu()
+    {
+        menu.clear();
+        auto action = [this](const QString &text,auto fn) { return menu.addAction(text,this,fn); };
+        action(panel.isVisible() ? "Hide panel" : "Show panel",[this]{
+            if (panel.isVisible()) {hidden = true; panel.hide();}
+            else recover();
+        });
+        if (panel.pinned) action("Return to the current song",[this]{unpin();});
+        if (shown.valid()) {
+            action("Song details…",[this]{details();});
+            if (!panel.pinned) action("Keep this song on display",[this]{pin(shown);});
+            if (available) {
+                action("Edit music information…",[this]{book.edit(shown);});
+                action("Refresh music information",[this]{book.refresh(shown);});
+            }
+        }
+        action("Listening history…",[this]{history.showWindow();})->setEnabled(session);
+        menu.addSeparator();
+        auto *layouts = menu.addMenu("Layout");
+        int i=0;
+        for (auto name : Design::presets()) {
+            layouts->addAction(name,this,[this,i]{panel.setDesign(Design::preset(i));recover();});
+            ++i;
+        }
+        auto saved = settings.value("savedLayouts").toMap();
+        if (!saved.isEmpty()) layouts->addSeparator();
+        for (auto it=saved.cbegin();it!=saved.cend();++it)
+            layouts->addAction(it.key(),this,[this,value=it.value()]{panel.setDesign(Design::read(value.toByteArray()));recover();});
+        layouts->addSeparator();
+        layouts->addAction("Edit layout…",this,[this]{recover();showSettings(1);panel.setEditing(true);emit panel.changed();});
+        for (auto *box : {above,lock,passthrough}) {
+            auto *item = action(box==passthrough ? "Click through" : box->text(),[box]{box->toggle();});
+            item->setCheckable(true);
+            item->setChecked(box->isChecked());
+        }
+        menu.addSeparator();
+        action("Settings…",[this]{showSettings();});
+        if (panel.stalled) action("Read recent messages…",[this]{showSettings(3);});
+        action("Quit Pretty Music Presenter",[this]{qApp->quit();});
+    }
+public:
+    void recover()
+    {
+        hidden=false;
+        passthrough->setChecked(false);
+        keepOnScreen();
+        panel.show();
+        panel.raise();
+        if (hideIdle->isChecked() && !shown.valid() && !preferences.isVisible()) showSettings();
+    }
+    bool open(const QString &path,bool smoke)
+    {
+        databasePath=path;
+        auto report = [this](const QString &msg){issue(msg);};
+        connect(&players,&Players::problem,this,report);
+        connect(&book,&Encyclopedia::problem,this,report);
+        connect(&history,&History::problem,this,report);
+        session=history.open(databasePath);
+        if (!session) issue("Listening history is unavailable. "+history.lastError());
+        available=session && book.initialize();
+        if (smoke) {
+            panel.show();
+            qApp->processEvents();
+            return available && !panel.grab().isNull() && !QImage(":/presenter.png").isNull();
+        }
+#ifdef Q_OS_MACOS
+        panel.setAttribute(Qt::WA_MacAlwaysShowToolWindow);
+#endif
+        if (settings.contains("position")) panel.restoreGeometry(settings.value("position").toByteArray());
+        panel.setDesign(Design::read(settings.value("design").toByteArray()));
+        keepOnScreen();
+        buildSettings();
+        options();
+        persist.setInterval(350);
+        persist.setSingleShot(true);
+        connect(&persist,&QTimer::timeout,this,[this]{save();});
+        connect(&panel,&Panel::changed,this,[this]{options();persist.start();});
+        connect(&panel,&Panel::command,&players,&Players::control);
+        connect(&panel,&Panel::hideRequested,this,[this]{hidden=true;panel.hide();});
+        connect(&panel,&Panel::details,this,[this]{details();});
+        connect(&panel,&Panel::menuRequested,this,[this](QPoint where){menu.popup(where);});
+        connect(&menu,&QMenu::aboutToShow,this,[this]{configureMenu();});
+        tray.setContextMenu(&menu);
+        tray.setToolTip(product);
+        connect(&tray,&QSystemTrayIcon::activated,this,[this](QSystemTrayIcon::ActivationReason why){
+            if (why==QSystemTrayIcon::Trigger) {
+                if (panel.isVisible() && !passthrough->isChecked()) {hidden=true;panel.hide();}
+                else recover();
+            }
+        });
+        tray.show();
+        connect(&players,&Players::changed,this,[this](Track t){update(t);});
+        connect(&history,&History::selected,this,[this](Track t){pin(t);details();});
+        connect(&book,&Encyclopedia::updated,this,[this](Track t,Info i){
+            history.rememberInfo(t,i);
+            if (same(t,shown)) {facts=i;repaintPanel();}
+        });
+        connect(&tick,&QTimer::timeout,this,[this]{
+            history.observe(live);
+            if (!panel.pinned && shown.valid()) panel.present(shown,facts,history.stats(shown));
+        });
+        tick.start(1000);
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{save();tray.hide();});
+        repaintPanel();
+        players.start();
+        return session;
+    }
+};
+}
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc,argv);
+    app.setQuitOnLastWindowClosed(false);
+    app.setOrganizationName("Pretty Apps");
+    app.setApplicationName("Pretty Music Presenter");
+    app.setApplicationVersion("0.1.0");
+    app.setWindowIcon(QIcon(":/presenter.png"));
+    app.setDesktopFileName("prettymusicpresenter");
+    if (app.arguments().contains("--smoke-test")) {
+        QTemporaryDir folder;
+        if (!folder.isValid()) return 1;
+        app.setOrganizationName("Pretty Apps Test");
+        Presenter test;
+        return test.open(folder.filePath("smoke.sqlite"),true) ? 0 : 1;
+    }
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (folder.isEmpty() || !QDir().mkpath(folder)) {
+        QMessageBox::critical(nullptr,product,"Cannot open the data folder. Check your account’s write access to "+folder);
+        return 2;
+    }
+    QString endpoint = "prettymusicpresenter-window-"+QString::fromLatin1(
+        QCryptographicHash::hash(folder.toUtf8(),QCryptographicHash::Sha256).toHex().left(24));
+    QLockFile lock(folder+"/presenter.lock");
+    lock.setStaleLockTime(0);
+    if (!lock.tryLock(0)) {
+        QLocalSocket other;
+        other.connectToServer(endpoint);
+        if (other.waitForConnected(1800)) return 0;
+        QMessageBox::warning(nullptr,product,"Cannot reach another copy of Pretty Music Presenter. Check the tray icon or write access to "+folder);
+        return 3;
+    }
+    QLocalServer server;
+    server.setSocketOptions(QLocalServer::UserAccessOption);
+    QLocalServer::removeServer(endpoint);
+    bool listen=server.listen(endpoint);
+    Presenter presenter;
+    QObject::connect(&server,&QLocalServer::newConnection,&app,[&]{
+        while (server.hasPendingConnections()) server.nextPendingConnection()->deleteLater();
+        presenter.recover();
+    });
+    presenter.open(folder+"/music.sqlite",false);
+    if (!listen) presenter.recover();
+    return app.exec();
+}

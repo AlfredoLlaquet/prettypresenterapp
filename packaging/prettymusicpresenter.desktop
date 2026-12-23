@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pretty Music Presenter
+Comment=See what is playing and explore your listening history
+Exec=prettymusicpresenter
+Icon=prettymusicpresenter
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+StartupNotify=false
