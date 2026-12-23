@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: prepare-version-0.1.0
+  group: prepare-version-0.1.0-${{ inputs.build }}
   cancel-in-progress: false
 
 jobs:
@@ -147,6 +147,7 @@ jobs:
 
   release:
     name: Check all six downloads and prepare the release
+    concurrency: publish-pretty-music-presenter
     needs: [openbsd, freebsd, debian, desktop]
     if: always() && !cancelled() && !failure() && (inputs.build == 'all' || inputs.build == 'assemble' || inputs.previous != '')
     runs-on: ubuntu-24.04

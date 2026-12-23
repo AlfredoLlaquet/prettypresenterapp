@@ -4,7 +4,9 @@ In this file, the agents must maintain the change history, record the decisions 
 
 ## Current work
 
-Version 0.1.0 adds the desktop panel, playback connections, browser extension, SQLite history, music encyclopedia, installers and tests. The first OpenBSD 8.0 build is underway. The Linux development build passed startup, the panel, history and encyclopedia checks. The browser test passed. The playback test requires a D-Bus session. The release packages have yet to be verified. No tag has been published.
+Version 0.1.0 adds the desktop panel, playback connections, browser extension, SQLite history, music encyclopedia, installers and tests. [Run 1](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51449436046) built, installed and verified OpenBSD and Debian. FreeBSD and both Macs are pending. The Windows builder has Visual Studio 2026. CMake now selects the available Visual Studio version for x64. Dispatch Windows separately. A repair can run while other platforms finish. Only one job may assemble a release at a time.
+
+On the OpenBSD 8.0 QEMU desktop the player test passed. The visible panel followed a test player through a pause, a resume, a song change and a return to the first song. SQLite and the history window agreed on three listens and two plays of the first song. The system’s GLib library printed warnings at process shutdown, with successful exit codes. The Linux development build passed startup, panel, history and encyclopedia checks. The browser test passed. Check the FreeBSD package on the desktop, then assemble and verify the downloads. No tag has been published.
 
 ## Decisions and working rules
 

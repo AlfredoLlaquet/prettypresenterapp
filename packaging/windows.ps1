@@ -23,7 +23,7 @@ $oldPlatformName = $env:QT_QPA_PLATFORM
 
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
-    cmake -S $source -B $work -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$qtPrefix" -DBUILD_TESTING=ON
+    cmake -S $source -B $work -A x64 "-DCMAKE_PREFIX_PATH=$qtPrefix" -DBUILD_TESTING=ON
     cmake --build $work --config Release --parallel 3
     cmake --build $work --config Release --target prettymusicbridge --parallel 3
     ctest --test-dir $work -C Release --output-on-failure --no-tests=error
