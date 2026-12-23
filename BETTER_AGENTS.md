@@ -22,13 +22,17 @@ On Debian 13 with KDE Plasma 6 running on Wayland, a simulated browser followed 
 
 The FreeBSD download from run 6 also passed a test on a fresh FreeBSD 15.2 Quarterly desktop with 100,000 simulated listens across 10,000 recordings. Playing one recording again raised its count from ten to eleven. Searching by title and artist returned the eleven dates, and the previous play excluded the current listen. On Debian the revised package supported dragging, resizing, the tray menu and recovery from click-through on a second launch.
 
-The same FreeBSD session exposed a problem when quitting with listening history open. Rejecting the panel’s close event could leave the app running. The panel now accepts the event. The application stays active when someone closes just the panel because Qt’s automatic quit on the last window is disabled. The panel test checks closing, reopening and quitting with a second window open. On FreeBSD, check the installed program again with both **Quit app** in Settings and **Quit Pretty Music Presenter** on the panel menu.
+The same FreeBSD session exposed a problem when quitting with listening history open. Rejecting the panel’s close event could leave the app running. The panel now accepts the event. The application stays active when someone closes just the panel because Qt’s automatic quit on the last window is disabled. The panel test checks closing, reopening and quitting with a second window open.
 
-The queued Apple silicon jobs in runs 6 and [8](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51458687447) were canceled after the FreeBSD finding. All packages need the updated panel and test.
+The queued Apple silicon jobs in runs 6 and [8](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51458687447) were canceled after the FreeBSD finding.
 
-Verify all six packages before publishing. The [manual runs](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/workflows/release.yml) record the source revision, individual test outcomes and checksums for the release.
+All six packages built and passed the component, startup and browser helper checks in [run 9](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51459540278). On FreeBSD 15.2, both quit commands closed the installed program with history still open. In each case the process exited with status zero and the listening time stopped changing. The database passed its integrity check with 100,004 entries. The test also covered adding facts, searching by country and genre, and leaving an older recording on display while the player moved on to the next song.
+
+[Run 10](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51461351728) verified the eight downloads and the immutable [0.1.0 release](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/releases/tag/v0.1.0). The tagged source includes the same application, guides and release tools as the revision recording these results. Only this maintenance guide changed after publication.
 
 ## Design decisions
+
+Pretty Music Presenter follows the naming pattern of Pretty Writer and Pretty Finder. The app introduces each song while the listener’s usual music player handles playback. The red-haired DJ identifies the app in the tray, the settings and the panel when no cover is available. The project uses GNU GPL version 3, the same license as Pretty Finder.
 
 Qt 6 supplies the same panel and settings on all five systems. Keep desktop-specific playback code in the player connection. A tray menu and a second launch both provide access to the panel. This gives people a way back when their desktop has no tray or the panel ignores mouse clicks.
 
