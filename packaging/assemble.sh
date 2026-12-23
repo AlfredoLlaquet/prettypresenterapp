@@ -45,10 +45,17 @@ cd "$dest"
 sha256sum PrettyMusicPresenter-* > SHA256SUMS
 sha256sum -c SHA256SUMS
 export GH_REPO="$GITHUB_REPOSITORY"
-gh release create "$tag" ./* --draft --target "$GITHUB_SHA" --title "Pretty Music Presenter™ $version" \
-    --notes "Follow a music player, arrange a floating panel, search your listening history and keep an optional local music encyclopedia. The guide includes installation instructions and details about the optional YouTube Music extension. See https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md"
-draft=$(gh release view "$tag" --json isDraft,targetCommitish,assets)
-jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha and (.assets | length == 8)' <<<"$draft" >/dev/null
+read_draft() {
+    gh api "$repo/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\")"
+}
+draft=$(read_draft)
+if [[ -z "$draft" ]]; then
+    gh release create "$tag" ./* --draft --target "$GITHUB_SHA" --title "Pretty Music Presenter™ $version" \
+        --notes "Follow a music player, arrange a floating panel, search your listening history and keep an optional local music encyclopedia. The guide includes installation instructions and details about the optional YouTube Music extension. See https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md"
+    draft=$(read_draft)
+fi
+test -n "$draft"
+jq -e --arg sha "$GITHUB_SHA" '.draft and .target_commitish == $sha and (.assets | length == 8)' <<<"$draft" >/dev/null
 check_downloads() {
     local data=$1
     while IFS=$'\t' read -r filename digest; do

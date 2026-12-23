@@ -32,6 +32,8 @@ try {
     Copy-Item "$work\Release\prettymusicpresenter.exe" $program
     Copy-Item "$work\extension\Release\prettymusicbridge.exe" $package
     Copy-Item "$source\extension\addon" "$package\extension" -Recurse
+    New-Item -ItemType Directory -Path "$package\assets" | Out-Null
+    Copy-Item "$source\assets\presenter.png", "$source\assets\bsd-first.svg" "$package\assets"
     Copy-Item "$source\docs" $package -Recurse
     Copy-Item "$source\LICENSE", "$source\README.md", "$source\assets\presenter.ico" $package
     & "$qt\windeployqt.exe" --release --no-translations --no-compiler-runtime $program

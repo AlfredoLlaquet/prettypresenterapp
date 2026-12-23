@@ -86,7 +86,7 @@ public:
     {
         auto *form = new QFormLayout(this);
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-        const auto row = [this](QList<QWidget*> controls) {
+        const auto row = [](QList<QWidget*> controls) {
             auto *layout = new QHBoxLayout;
             for (auto *item : controls) layout->addWidget(item);
             return layout;

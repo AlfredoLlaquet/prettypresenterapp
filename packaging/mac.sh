@@ -57,7 +57,8 @@ cmake --build "$build" --parallel 3
 cmake --build "$build" --target prettymusicbridge --parallel 3
 ctest --test-dir "$build" --output-on-failure --no-tests=error
 
-mkdir -p "$payload/extension" "$mount"
+mkdir -p "$payload/extension" "$payload/assets" "$mount"
+cp "$source_dir/assets/presenter.png" "$source_dir/assets/bsd-first.svg" "$payload/assets/"
 ditto "$build/$name.app" "$app"
 cp "$build/extension/prettymusicbridge" "$helper"
 ditto "$source_dir/extension/addon" "$payload/extension/addon"
@@ -79,7 +80,7 @@ fi
 [[ $(plutil -extract CFBundleShortVersionString raw "$plist") == "$version" ]]
 [[ -s "$contents/Resources/presenter.icns" ]]
 
-"$qt_bin/macdeployqt" "$app" -executable="$helper" -no-strip -no-codesign
+"$qt_bin/macdeployqt" "$app" -executable="$helper" -no-strip
 plugins="$contents/PlugIns"
 for plugin in platforms/libqcocoa.dylib platforms/libqoffscreen.dylib sqldrivers/libqsqlite.dylib \
               imageformats/libqjpeg.dylib tls/libqsecuretransportbackend.dylib; do

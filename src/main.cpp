@@ -419,7 +419,7 @@ class Presenter : public QObject {
         menu.addSeparator();
         action("Settings…",[this]{showSettings();});
         if (panel.stalled) action("Read recent messages…",[this]{showSettings(3);});
-        action("Quit Pretty Music Presenter",[this]{qApp->quit();});
+        action("Quit Pretty Music Presenter",[]{qApp->quit();});
     }
 public:
     void recover()
@@ -442,9 +442,15 @@ public:
         if (!session) issue("Listening history is unavailable. "+history.lastError());
         available=session && book.initialize();
         if (smoke) {
+            buildSettings();
             panel.show();
+            preferences.show();
+            configureMenu();
+            tray.setContextMenu(&menu);
             qApp->processEvents();
-            return available && !panel.grab().isNull() && !QImage(":/presenter.png").isNull();
+            return available && tabs->count() == 4 && !menu.isEmpty() &&
+                   !panel.grab().isNull() && !preferences.grab().isNull() &&
+                   !QImage(":/presenter.png").isNull();
         }
 #ifdef Q_OS_MACOS
         panel.setAttribute(Qt::WA_MacAlwaysShowToolWindow);
@@ -462,6 +468,7 @@ public:
         connect(&panel,&Panel::hideRequested,this,[this]{hidden=true;panel.hide();});
         connect(&panel,&Panel::details,this,[this]{details();});
         connect(&panel,&Panel::menuRequested,this,[this](QPoint where){menu.popup(where);});
+        configureMenu();
         connect(&menu,&QMenu::aboutToShow,this,[this]{configureMenu();});
         tray.setContextMenu(&menu);
         tray.setToolTip(product);

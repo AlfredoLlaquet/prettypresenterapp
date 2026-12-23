@@ -89,9 +89,10 @@ export XDG_RUNTIME_DIR="$work/runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 ctest --test-dir "$build" --output-on-failure --no-tests=error -E '^players$'
 
-mkdir -p "$stage/bin" "$stage/extension" "$root/dist"
+mkdir -p "$stage/assets" "$stage/bin" "$stage/extension" "$root/dist"
 cp "$build/prettymusicpresenter" "$build/extension/prettymusicbridge" "$stage/bin/"
 cp -R extension/addon "$stage/extension/"
+cp assets/presenter.png assets/bsd-first.svg "$stage/assets/"
 cp -R docs "$stage/"
 cp README.md LICENSE packaging/prettymusicpresenter.desktop "$stage/"
 cp assets/presenter.png "$stage/prettymusicpresenter.png"
@@ -111,7 +112,7 @@ mkdir -p "$bin" "$app" "$data/applications" "$icons"
 for program in prettymusicpresenter prettymusicbridge; do
     install -m 755 "bin/$program" "$bin/$program"
 done
-cp -R docs extension "$app/"
+cp -R docs extension assets "$app/"
 cp README.md LICENSE "$app/"
 install -m 644 prettymusicpresenter.png "$icons/prettymusicpresenter.png"
 

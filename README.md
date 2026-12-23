@@ -127,7 +127,7 @@ Alfredo Llaquet-Alsina is a BSD enthusiast and a writer. His literary work is fr
 
 Use [the source archive](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/releases/download/v0.1.0/PrettyMusicPresenter-0.1.0-source.tar.gz) or a Git checkout. You need a C++17 compiler, CMake 3.18 or newer, Qt 6.4 or newer with Widgets, Network, SQL and its SQLite driver, and the development tools for your platform. On BSD and Linux you also need Qt D-Bus. See the [package lists and build commands](docs/unix.md#build-from-source).
 
-On a Mac, install the Xcode command line tools and the desktop edition of Qt. On Windows, use Visual Studio 2022 with the Desktop development with C++ workload, a current Windows SDK and the matching 64-bit MSVC build of Qt. In a terminal at the source folder, replace `QT_FOLDER` with the full path of the Qt installation containing the `bin` and `lib` folders.
+On a Mac, install the Xcode command line tools and the desktop edition of Qt. On Windows, use Visual Studio 2022 or 2026 with the Desktop development with C++ workload, a current Windows SDK and the 64-bit MSVC build of Qt. The Windows media connection also needs C++20 support. In a terminal at the source folder, replace `QT_FOLDER` with the full path of the Qt installation containing the `bin` and `lib` folders.
 
 ```sh
 cmake -S . -B build -DCMAKE_PREFIX_PATH="QT_FOLDER" -DCMAKE_BUILD_TYPE=Release
