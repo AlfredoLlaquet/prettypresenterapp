@@ -32,7 +32,7 @@ The extension reads the current title, artists, album, video identifier, artwork
 
 ### Build the helper
 
-After configuring the app with CMake, open a terminal in the source folder. If your build folder is called `build`, run the following command. Substitute your own build folder if you chose a different name.
+After configuring the app with CMake, open a terminal in the source folder. On Windows with Visual Studio, use a Developer PowerShell window and run `MSBuild build\extension\prettymusicbridge.vcxproj /p:Configuration=Release /p:Platform=x64`. On other systems, use the CMake command below. If your build folder is called `build`, run the following command. Substitute your own build folder if you chose a different name.
 
 ```sh
 cmake --build build --config Release --target prettymusicbridge

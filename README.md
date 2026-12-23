@@ -132,11 +132,10 @@ On a Mac, install the Xcode command line tools and the desktop edition of Qt. On
 ```sh
 cmake -S . -B build -DCMAKE_PREFIX_PATH="QT_FOLDER" -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel 2
-cmake --build build --config Release --target prettymusicbridge
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Open the Mac app bundle in the build folder or run `build\Release\prettymusicpresenter.exe` on Windows with the Qt binaries on your search path. The release scripts also deploy the Qt libraries.
+The optional browser helper has [separate build instructions](docs/players.md#build-the-helper). Open the Mac app bundle in the build folder or run `build\Release\prettymusicpresenter.exe` on Windows with the Qt binaries on your search path. The release scripts also deploy the Qt libraries.
 
 ### How the parts work together
 

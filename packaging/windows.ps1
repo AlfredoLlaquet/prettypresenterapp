@@ -25,7 +25,11 @@ New-Item -ItemType Directory -Path $work | Out-Null
 try {
     cmake -S $source -B $work -A x64 "-DCMAKE_PREFIX_PATH=$qtPrefix" -DBUILD_TESTING=ON
     cmake --build $work --config Release --parallel 3
-    cmake --build $work --config Release --target prettymusicbridge --parallel 3
+    # The optional helper is a separate project under extension, outside the main solution.
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+    if (-not $msbuild) { throw 'Install the Visual Studio MSBuild tools for the browser helper.' }
+    & $msbuild "$work\extension\prettymusicbridge.vcxproj" '/p:Configuration=Release' '/p:Platform=x64' '/m:3'
     ctest --test-dir $work -C Release --output-on-failure --no-tests=error
 
     New-Item -ItemType Directory -Path $package, "$package\extension" | Out-Null
