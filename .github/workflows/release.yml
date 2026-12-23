@@ -6,7 +6,7 @@ on:
       build:
         description: Operating systems to build
         type: choice
-        options: [all, openbsd, freebsd, debian, windows, macos, assemble]
+        options: [all, openbsd, freebsd, debian, windows, macos, macos-arm64, macos-x86_64, assemble]
         default: all
       previous:
         description: Earlier run numbers for unchanged packages, separated by spaces
@@ -115,12 +115,19 @@ jobs:
 
   desktop:
     name: Build and verify ${{ matrix.label }}
-    if: inputs.build == 'all' || inputs.build == 'macos' || inputs.build == 'windows'
+    if: inputs.build == 'all' || startsWith(inputs.build, 'macos') || inputs.build == 'windows'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.build == 'windows' && '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"}]' || inputs.build == 'macos' && '[{"runner":"macos-15","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]' || '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"},{"runner":"macos-15","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]') }}
+        include: >-
+          ${{ fromJSON(
+            inputs.build == 'windows' && '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"}]' ||
+            inputs.build == 'macos-arm64' && '[{"runner":"xcode-27","label":"macos-arm64","arch":"clang_64"}]' ||
+            inputs.build == 'macos-x86_64' && '[{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]' ||
+            inputs.build == 'macos' && '[{"runner":"macos-15","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]' ||
+            '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"},{"runner":"macos-15","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]'
+          ) }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
