@@ -30,6 +30,12 @@ On OpenBSD replace `freebsd-15` in both names with `openbsd-8.0`. On Debian repl
 
 The installer prints the program and documentation folders. Choose **Pretty Music Presenter** from the applications menu or run `"$HOME/.local/bin/prettymusicpresenter"` in a terminal on your desktop. Play a song in a [supported player](players.md). If your desktop has no system tray, launch the program again to reach the running copy.
 
+### The panel on KDE Plasma
+
+When the panel appears on Plasma 6, Pretty Music Presenter asks KWin, the KDE window manager, to run a short [script](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/blob/v0.1.0/src/plasma.h) over the desktop’s D-Bus connection. The script identifies the panel by its process number and window title. It hides the panel’s taskbar button and applies your **Always on top** choice. The app then unloads the script and removes the temporary copy. Your saved KDE window rules stay as you left them.
+
+Where KWin scripting is unavailable, the panel uses the standard Qt window settings. A desktop may still show a taskbar button or decide which window stays on top.
+
 ### Use the optional YouTube Music extension
 
 The installer puts the browser helper beside the main program in `$HOME/.local/bin`. Go directly to the [Firefox](players.md#firefox) or [Chromium and Chrome](players.md#chromium-and-chrome) instructions. Use the installer’s documentation folder in place of the source folder. The default location of the extension is `$HOME/.local/share/prettymusicpresenter/extension/addon`. Keep that folder in place while the browser uses the extension.

@@ -25,7 +25,7 @@ for platform in openbsd freebsd debian windows-x64 macos-arm64 macos-x86_64; do
         jq -e --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name == $repo and .event == "workflow_dispatch" and .path == ".github/workflows/release.yml"' <<<"$data" >/dev/null
         sha=$(jq -r '.head_sha' <<<"$data")
         if ! git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then continue; fi
-        if ! git diff --quiet "$sha" "$GITHUB_SHA" -- src assets extension CMakeLists.txt tests "packaging/$script" packaging/Info.plist.in packaging/presenter.rc packaging/prettymusicpresenter.desktop; then continue; fi
+        if ! git diff --quiet "$sha" "$GITHUB_SHA" -- src assets extension CMakeLists.txt prettymusicpresenter.pro tests docs LICENSE README.md "packaging/$script" packaging/Info.plist.in packaging/presenter.rc packaging/prettymusicpresenter.desktop; then continue; fi
         entry=$(gh api "$repo/actions/runs/$run/artifacts?per_page=100" --jq ".artifacts[] | select(.name == \"files-$platform\" and .expired == false) | [.id,.digest] | @tsv" | head -1)
         if [[ -z "$entry" ]]; then continue; fi
         read -r id digest <<<"$entry"

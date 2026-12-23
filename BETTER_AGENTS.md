@@ -10,16 +10,21 @@ This first version adds the floating music panel, five operating system connecti
 - [Run 2](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51451105394) identified a requirement for standard coroutines in the Windows media headers. Only the Windows core requires C++20. CMake selects the available Visual Studio toolchain.
 - [Run 3](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51452196575) verified the updated packages on OpenBSD, FreeBSD Quarterly, Debian and Intel Mac. The startup check opens Settings, verifies the menu and renders both windows. The installers include the illustrations for the local README.
 - [Run 4](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51452937365) verified the extracted Windows package. MSBuild uses the browser helper’s separate project in the extension folder.
+- [Run 5](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/runs/51454966996) passed the Apple silicon tests on the mounted image. macOS still had the volume open when the build tried to detach it. The release script now gives macOS time to release the volume and uses the same eject command on both Macs.
 
 On the OpenBSD 8.0 QEMU desktop the panel followed a test player through a pause, a resume, a song change and a return to the first song. SQLite and the history window agreed on three listens and two plays of the first song. The square panel and all three listens survived a restart with the installed package. The system’s GLib library printed warnings at process shutdown, with successful exit codes.
 
 On FreeBSD 15.2 Quarterly with Qt 6.11.3, the installed browser helper sent a simulated YouTube Music song to the panel and returned the Next command. The listen survived installation of the revised release archive. Launching the installed app again recovered the hidden window.
 
-The Apple silicon build is waiting for a Mac. Use the individual macos-arm64 job if necessary. Check the Debian desktop, then assemble and verify the downloads. No tag has been published.
+On Debian 13 with KDE Plasma 6 running on Wayland, a simulated browser followed the same recording through five listens. A local test server received just one request for music information. The saved biography, genre and year survived restarts. KWin initially showed a second DJ in the taskbar. The app now waits for its first paint before requesting the change. KWin reported that the panel stayed out of the taskbar with **Always on top** both on and off. The tray icon remained available.
+
+The shared panel changed after the first round of tests. Build all six packages from the same revision before publishing. The [manual runs](https://github.com/AlfredoLlaquet/prettymusicpresenterapp/actions/workflows/release.yml) record the source revision, individual test outcomes and checksums for the release.
 
 ## Design decisions
 
 Qt 6 supplies the same panel and settings on all five systems. Keep desktop-specific playback code in the player connection. A tray menu and a second launch both provide access to the panel. This gives people a way back when their desktop has no tray or the panel ignores mouse clicks.
+
+On Plasma, ask KWin to change only the panel belonging to the current process. The script accepts a process number and a Boolean. Keep song text and other external input out of the script. Unload the script after the request and leave KDE’s saved rules alone. Other desktops use Qt’s ordinary window options.
 
 One local SQLite database keeps the listening history independent of network availability. The app logs every observed listen and calculates the play count using the current threshold. Changes to that threshold preserve the original listening times. The music encyclopedia grows on demand. A saved biography belongs to the artist, so a second recording by that artist can display it immediately.
 
@@ -47,6 +52,7 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 | `assets/bsd-first.svg` | [BSD first](https://github.com/AlfredoLlaquet/bsd-first) badge, CC0. |
 | `src/main.cpp`, `src/model.h` | Startup, single instance, settings, artwork, application menus, and the shared recording, facts and statistics types. |
 | `src/panel.h`, `src/panel.cpp`, `src/appearance.h`, `src/appearance.cpp` | Render the panel, handle input and save the editable layouts. |
+| `src/plasma.h` | Ask KDE Plasma 6 to apply the panel’s taskbar and stacking choices after the first frame. |
 | `src/players.h`, `src/players.cpp` | Listen for player reports and route controls to the selected source. |
 | `src/history.h`, `src/history.cpp` | Time and save listens, compute totals and search the history. |
 | `src/encyclopedia.h`, `src/encyclopedia.cpp` | Look up and edit music information, manage request limits and store facts. |

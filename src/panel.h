@@ -56,6 +56,7 @@ signals:
     void hideRequested();
 
 protected:
+    void showEvent(QShowEvent *) override;
     void paintEvent(QPaintEvent *) override;
     void resizeEvent(QResizeEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
@@ -81,4 +82,5 @@ private:
     QPoint origin;
     QRect startBox;
     bool resizing = false;
+    bool firstFrame = true;
 };

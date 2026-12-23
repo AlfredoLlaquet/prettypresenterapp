@@ -125,8 +125,8 @@ jobs:
             inputs.build == 'windows' && '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"}]' ||
             inputs.build == 'macos-arm64' && '[{"runner":"xcode-27","label":"macos-arm64","arch":"clang_64"}]' ||
             inputs.build == 'macos-x86_64' && '[{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]' ||
-            inputs.build == 'macos' && '[{"runner":"macos-15","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]' ||
-            '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"},{"runner":"macos-15","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]'
+            inputs.build == 'macos' && '[{"runner":"xcode-27","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]' ||
+            '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"},{"runner":"xcode-27","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]'
           ) }}
     timeout-minutes: 45
     steps:

@@ -1,4 +1,7 @@
 #include "panel.h"
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+#include "plasma.h"
+#endif
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -174,6 +177,12 @@ Panel::Panel() : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDro
     setDesign(Design::preset(1));
 }
 
+void Panel::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    firstFrame = true;
+}
+
 void Panel::setDesign(const Design &layout)
 {
     design = layout;
@@ -281,6 +290,12 @@ QRect Panel::menuButton() const { return QRect(width()-36, 7, 30, 28); }
 
 void Panel::paintEvent(QPaintEvent *)
 {
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    if (firstFrame) {
+        firstFrame = false;
+        applyPlasmaPanelOptions(this);
+    }
+#endif
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     QColor accent = design.adapt && tint.isValid() ? tint : design.accent;

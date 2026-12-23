@@ -28,9 +28,22 @@ icon="$source_dir/assets/presenter.icns"
 generated_icon=no
 mounted=no
 
+eject_image() {
+    # Spotlight and code signature checks can briefly hold the mounted image open.
+    for delay in 0 2 4 8 12; do
+        sleep "$delay"
+        if diskutil eject "$mount"; then
+            mounted=no
+            return 0
+        fi
+    done
+    echo "The image is still mounted at $mount." >&2
+    return 1
+}
+
 cleanup() {
     if [[ $mounted == yes ]]; then
-        hdiutil detach "$mount" || { echo "The image is still mounted at $mount." >&2; return; }
+        eject_image || return
     fi
     if [[ $generated_icon == yes ]]; then rm -f "$icon"; fi
     rm -rf "$work"
@@ -139,8 +152,7 @@ unset DYLD_FRAMEWORK_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_FRAMEWORK_PATH DYLD_FA
 unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QT_QPA_PLATFORM
 "$installed/Contents/MacOS/$name" --smoke-test
 "$build/players_test" --bridge "$installed/Contents/MacOS/prettymusicbridge"
-hdiutil detach "$mount"
-mounted=no
+eject_image
 mkdir -p "$source_dir/dist"
 mv "$work/$image" "$source_dir/dist/$image"
 shasum -a 256 "$source_dir/dist/$image"

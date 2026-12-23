@@ -82,6 +82,8 @@ Right-click the panel or open the DJ’s tray menu for **Settings**, **Listening
 
 Drag the panel to move it. Drag an edge to resize it. The panel menu offers **Always on top**, a position lock and **Click through**. With click-through on, the window underneath receives mouse clicks. The desktop controls window placement, stacking and taskbar entries. Some Wayland desktops let you drag the panel but choose its position again at the next login.
 
+On KDE Plasma 6, the app asks the window manager to keep the panel out of the taskbar and apply your **Always on top** setting. You may briefly see a taskbar button when the panel opens. The [Unix guide](docs/unix.md#the-panel-on-kde-plasma) explains how the request works.
+
 Open **Layout** and choose a short banner, a wide banner, a square or a detailed view. The square gives the cover most of the space. The detailed view adds the biography and listening statistics.
 
 [![Square layout showing the DJ instead of a cover](docs/square.png)](docs/square.png)
