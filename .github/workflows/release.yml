@@ -8,6 +8,11 @@ on:
         type: choice
         options: [all, openbsd, freebsd, freebsd-14, freebsd-15, linux, windows, macos, macos-arm64, assemble]
         default: all
+      apple:
+        description: Machine for the Apple silicon installation test
+        type: choice
+        options: [xcode-27, macos-26, macos-15]
+        default: xcode-27
       previous:
         description: Earlier run numbers for unchanged packages, separated by spaces
         type: string
@@ -326,7 +331,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    runs-on: ${{ inputs.build == 'all' && 'xcode-27' || 'macos-26' }}
+    runs-on: ${{ inputs.apple == 'macos-26' && 'macos-26' || inputs.apple == 'macos-15' && 'macos-15' || 'xcode-27' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
