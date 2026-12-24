@@ -14,7 +14,7 @@ Preserve the checks on the account, folder, generation, file revisions, checksum
 
 The Debian 13 QEMU desktop passed the application startup and offline guide checks, listening history and encyclopedia regressions, simulated provider transfers, database merging, conflict resolution through Settings, cancellation and synchronization across simulated computers. Checks included a lost reply, a corrupt transfer, separate listens at the same instant, both replacement choices and concurrent edits. The desktop also displayed the local default in Cloud Storage and the instructions for a missing Google client file. No personal cloud account was used.
 
-The six distribution builds, installation checks, immutable release and public branch update are pending. Record the release run here when it starts. Check all published files before adding their measured sizes to the download table and advancing the public branch.
+[Run 18](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51632159981) started the six distribution builds and installation checks from `4502046cb438756a772f990320f40027472fa94e`. Publication depends on successful checks. Verify the signed record, immutable status and published files before adding measured download sizes to the README and advancing the public branch.
 
 ## Version 0.1.1
 
