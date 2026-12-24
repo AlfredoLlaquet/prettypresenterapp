@@ -10,7 +10,7 @@ The release provides FreeBSD 14 and 15 packages, a package built from an OpenBSD
 
 ### Release checks
 
-[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) builds all six downloads and checks their installation. The local browser simulation, file map and source archive checks passed. Inspect the results, resolve any failed checks, verify the release draft and publish the checked packages. Then check their actual sizes and download links before advancing the public branch.
+[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) passed the Windows installation checks and built the three BSD packages. Check their clean installations and both Mac jobs. On Linux, the first two clicks were close enough to open Song details. Repeat the Linux release check with the clicks separated, then assemble the verified downloads. Publication and download verification remain pending.
 
 ## Application behavior
 

@@ -140,6 +140,9 @@ try:
         helper.stdin.write(struct.pack("=I", len(payload)) + payload)
         helper.stdin.flush()
         wait_for(lambda: recorded("The browser connection"), "a song sent by the registered helper")
+        # These are two separate commands to two different players. A double
+        # click on the panel opens Song details instead of sending Next twice.
+        time.sleep(1)
         click_next()
         assert select.select([helper.stdout], [], [], 8)[0], "The browser received no command"
         size, = struct.unpack("=I", helper.stdout.read(4))
