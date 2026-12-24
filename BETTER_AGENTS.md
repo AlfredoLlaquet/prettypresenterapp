@@ -10,7 +10,9 @@ The release provides FreeBSD 14 and 15 packages, a package built from an OpenBSD
 
 ### Release checks
 
-[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) built all three BSD packages and passed the Windows and OpenBSD installation checks. Check the remaining FreeBSD installation and both Mac jobs. On Linux, two test clicks were close enough to open Song details. [Run 12](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51590497574) repeats the Linux installation with separate clicks. Assemble the tested downloads when the checks pass, then publish and verify the downloads.
+[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) passed clean installation, launch and removal on OpenBSD 8.0, FreeBSD 14.4 and 15.1 with both package catalogs, and Windows x64. [Run 12](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51590497574) passed on Linux with separate test clicks. The installed Flatpak exchanged playback information and commands with the simulated player and browser, displayed a local cover and received a second launch. The KWin test used a simulated service.
+
+Check the Intel and Apple silicon jobs in run 11. When both have passed, assemble the six tested downloads from runs 12 and 11, sign them and verify the draft and the published release. Update the download table before advancing the public branch.
 
 ## Application behavior
 
