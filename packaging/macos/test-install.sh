@@ -36,7 +36,16 @@ cmp "$mount/extension/addon/manifest.json" "$source_dir/extension/addon/manifest
 ditto "$mount/Pretty Presenter.app" "$app"
 eject_image
 codesign --verify --deep --strict --verbose=2 "$app"
-for program in "$installed" "$helper"; do lipo "$program" -verify_arch x86_64 arm64; done
+for program in "$installed" "$helper"; do
+    architectures=$(lipo -archs "$program")
+    echo "$program contains $architectures."
+    for required in x86_64 arm64; do
+        case " $architectures " in
+            *" $required "*) ;;
+            *) echo "Missing $required in $program." >&2; exit 1 ;;
+        esac
+    done
+done
 for file in README.md LICENSE assets/presenter.png docs/banner.png docs/details.png docs/square.png extension/addon/manifest.json; do
     cmp "$source_dir/$file" "$contents/Resources/$file"
 done
