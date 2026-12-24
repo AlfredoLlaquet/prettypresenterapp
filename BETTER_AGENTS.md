@@ -22,7 +22,7 @@ Two isolated desktop profiles also exchanged individual listening records using 
 
 [Run 21](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51636617446) verified the same disk image, installed the app on Apple silicon with macOS 26, opened it after ejecting the image and removed it. The unassigned retry in run 19 and the unassigned macOS 15 check in [run 20](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51635720236) were canceled after the installation succeeded.
 
-Select **assemble** with `51636617446 51633138533` and publication enabled. Check the release records and downloads, add the measured sizes to the README and advance the public branch.
+[Run 22](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51637759557) is assembling the verified files from runs 21 and 19 for publication at `cb579326fb6d476a8846034f8e580ba524723054`. Check the release records and downloads, add the measured sizes to the README and advance the public branch.
 
 ## Version 0.1.1
 
