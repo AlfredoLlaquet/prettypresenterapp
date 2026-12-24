@@ -6,7 +6,7 @@ on:
       build:
         description: Operating systems to build
         type: choice
-        options: [all, openbsd, freebsd, freebsd-14, freebsd-15, linux, windows, macos, assemble]
+        options: [all, openbsd, freebsd, freebsd-14, freebsd-15, linux, windows, macos, macos-check, assemble]
         default: all
       previous:
         description: Earlier run numbers for unchanged packages, separated by spaces
@@ -322,15 +322,36 @@ jobs:
   macos:
     name: Install the same disk image on Apple silicon
     needs: macos-build
-    runs-on: ${{ inputs.build == 'macos' && 'macos-26' || 'xcode-27' }}
+    if: always() && !cancelled() && (needs.macos-build.result == 'success' || inputs.build == 'macos-check')
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ${{ inputs.build == 'all' && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check that the earlier Intel build used the same application and installer
+        if: inputs.build == 'macos-check'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EARLIER_RUN: ${{ inputs.previous }}
+        run: |
+          set -euo pipefail
+          [[ "$EARLIER_RUN" =~ ^[0-9]+$ ]]
+          data=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$EARLIER_RUN")
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" \
+            '.head_repository.full_name == $repo and .event == "workflow_dispatch" and .path == ".github/workflows/release.yml" and .head_branch == $branch' <<<"$data" >/dev/null
+          commit=$(jq -r '.head_sha' <<<"$data")
+          git merge-base --is-ancestor "$commit" "$GITHUB_SHA"
+          git diff --exit-code "$commit" "$GITHUB_SHA" -- src assets extension CMakeLists.txt prettypresenter.pro tests docs LICENSE README.md packaging/mac.sh packaging/macos packaging/Info.plist.in
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: macos-universal-image
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build == 'macos-check' && inputs.previous || github.run_id }}
           path: dist
       - name: Test the installed application without a separate Qt installation
         run: |
@@ -346,7 +367,7 @@ jobs:
   release:
     name: Verify the six installers, record their origin and prepare the release
     needs: [openbsd, openbsd-install, freebsd, freebsd-check, freebsd-install, linux-build, linux, windows-build, windows, macos-build, macos]
-    if: always() && !cancelled() && !failure() && (inputs.build == 'all' || inputs.build == 'assemble' || inputs.previous != '')
+    if: always() && !cancelled() && !failure() && (inputs.build == 'all' || inputs.build == 'assemble' || (inputs.previous != '' && inputs.build != 'macos-check'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency: publish-pretty-presenter
