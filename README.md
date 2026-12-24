@@ -66,16 +66,16 @@ The illustrations use a fictional recording. When a player supplies a cover, it 
 
 ## Install
 
-Choose one download for **Pretty Presenter™ 0.1.1**. The first column takes you to the instructions for that system. The [release page](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/tag/v0.1.1) shows file sizes and the [checksum list](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/SHA256SUMS) lets you [check your download](#verify-a-download).
+Choose one download for **Pretty Presenter™ 0.1.1**. The first column takes you to the instructions for that system. The [release page](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/tag/v0.1.1) lists all the downloads. The [checksum list](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/SHA256SUMS) lets you [check your download](#verify-a-download).
 
 | System | Compatibility | Download |
 | --- | --- | --- |
-| [FreeBSD 14](#install-on-freebsd) | 14.4 and later in the 14.x series, amd64 | [prettypresenter-0.1.1-FreeBSD-14-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1-FreeBSD-14-amd64.pkg) |
-| [FreeBSD 15](#install-on-freebsd) | 15.1 and later in the 15.x series, amd64 | [prettypresenter-0.1.1-FreeBSD-15-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1-FreeBSD-15-amd64.pkg) |
-| [OpenBSD](#install-on-openbsd) | 8.0, amd64 | [prettypresenter-0.1.1.tgz](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1.tgz) |
-| [Linux](#install-on-linux) | x86_64 with Flatpak and the KDE 6.11 runtime | [PrettyPresenter-0.1.1-Linux-x86_64.flatpak](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-Linux-x86_64.flatpak) |
-| [macOS](#install-on-macos) | 14.4 or later, Apple silicon or Intel | [PrettyPresenter-0.1.1-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-macOS-Universal.dmg) |
-| [Windows](#install-on-windows) | Windows 10 version 1903 or later and Windows 11, x64 | [PrettyPresenter-0.1.1-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-Windows-x64-Setup.exe) |
+| [FreeBSD 14](#install-on-freebsd) | 14.4 and later in the 14.x series, amd64 | [prettypresenter-0.1.1-FreeBSD-14-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1-FreeBSD-14-amd64.pkg) (697 kB) |
+| [FreeBSD 15](#install-on-freebsd) | 15.1 and later in the 15.x series, amd64 | [prettypresenter-0.1.1-FreeBSD-15-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1-FreeBSD-15-amd64.pkg) (696 kB) |
+| [OpenBSD](#install-on-openbsd) | 8.0, amd64 | [prettypresenter-0.1.1.tgz](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1.tgz) (1.54 MB) |
+| [Linux](#install-on-linux) | x86_64 with Flatpak and the KDE 6.11 runtime | [PrettyPresenter-0.1.1-Linux-x86_64.flatpak](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-Linux-x86_64.flatpak) (797 kB) |
+| [macOS](#install-on-macos) | 14.4 or later, Apple silicon or Intel | [PrettyPresenter-0.1.1-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-macOS-Universal.dmg) (31.56 MB) |
+| [Windows](#install-on-windows) | Windows 10 version 1903 or later and Windows 11, x64 | [PrettyPresenter-0.1.1-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-Windows-x64-Setup.exe) (20.18 MB) |
 
 The abbreviations **amd64**, **x86_64** and **x64** all mean 64-bit Intel or AMD processors. To compile the app yourself, download the [source archive](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1.tar.xz) and follow [Build from source](#build-from-source).
 

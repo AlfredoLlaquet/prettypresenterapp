@@ -16,7 +16,7 @@ The release provides FreeBSD 14 and 15 packages, a package built from an OpenBSD
 
 [Run 15](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51598357001) installed the same disk image on Apple silicon, checked both architectures in the application and helper, opened the installed copy after ejecting the image and removed it. The revised test uses `lipo -archs`. The unassigned checks in [Run 13](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51595185700), [Run 14](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51597959925) and [Run 16](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51601479012) contributed no packages.
 
-All six installation checks have passed. Assemble the packages from runs 51598357001, 51590497574 and 51589661305, in that order. Sign the release, check the draft and the published downloads, then update the installation table and advance the public branch.
+[Run 17](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51603735398) published the [immutable release](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/tag/v0.1.1) at `2d0b8eb3aab3b208e6e6f85a1a92dd5840562bb5`. GitHub verified the signed build record, release tag and release attestation. The job downloaded all nine published files, compared each with its original and checked the seven entries in `SHA256SUMS`. Independent copies of the source archive and checksum list matched the published digests. The README on the public branch adds the measured package sizes to the installation table.
 
 ## Application behavior
 
