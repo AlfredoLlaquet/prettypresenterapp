@@ -488,7 +488,7 @@ public:
         const auto &job = queue.first();
         if (job.step != AskProvider) {
             request.setRawHeader("User-Agent",
-                "PrettyMusicPresenter/0.1.0 (https://github.com/AlfredoLlaquet/prettymusicpresenterapp)");
+                "PrettyPresenter/0.1.1 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
             sinceMusicBrainz.start();
         }
         current = job.step == SearchRecording ? "Looking up a recording on MusicBrainz." :

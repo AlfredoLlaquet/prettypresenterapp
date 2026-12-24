@@ -1,0 +1,4 @@
+Pretty Presenter shows the current song in a floating panel and sends
+playback commands to a music player. It keeps a searchable listening
+history and a local music encyclopedia. An optional browser extension
+connects the panel directly to YouTube Music.

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.thecrumbs.PrettyPresenter</id>
+  <name>Pretty Presenter™</name>
+  <summary>Follow the current song and explore your listening history</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="org.thecrumbs"><name>Alfredo Llaquet-Alsina</name></developer>
+  <description>
+    <p>Keep using your favorite music player. Pretty Presenter™ shows the song, album cover and playback controls in a floating panel. Search your listening history and keep notes about artists and recordings on your computer.</p>
+  </description>
+  <launchable type="desktop-id">org.thecrumbs.PrettyPresenter.desktop</launchable>
+  <url type="homepage">https://github.com/AlfredoLlaquet/prettypresenterapp</url>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+  <content_rating type="oars-1.1"/>
+</component>

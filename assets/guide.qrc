@@ -1,0 +1,8 @@
+<RCC>
+  <qresource prefix="/guide">
+    <file alias="README.md">../README.md</file>
+    <file alias="docs/banner.png">../docs/banner.png</file>
+    <file alias="docs/details.png">../docs/details.png</file>
+    <file alias="docs/square.png">../docs/square.png</file>
+  </qresource>
+</RCC>

@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir directory;
     CHECK(directory.isValid());
-    QCoreApplication::setOrganizationName("Pretty Music Presenter tests");
+    QCoreApplication::setOrganizationName("Pretty Presenter tests");
     QCoreApplication::setApplicationName("Encyclopedia");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());

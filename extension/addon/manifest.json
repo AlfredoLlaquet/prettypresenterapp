@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Pretty Music Presenter for YouTube Music",
-  "description": "Show the current song on your desktop and control its playback from Pretty Music Presenter.",
-  "version": "0.1.0",
+  "name": "Pretty Presenter for YouTube Music",
+  "description": "Show the current song on your desktop and control its playback from Pretty Presenter.",
+  "version": "0.1.1",
   "permissions": ["nativeMessaging"],
   "content_scripts": [
     {
@@ -16,7 +16,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "{0971e036-7b35-46e8-8193-fd36e86639ab}",
+      "id": "presenter@thecrumbs.org",
       "strict_min_version": "121.0",
       "data_collection_permissions": { "required": ["none"] }
     }

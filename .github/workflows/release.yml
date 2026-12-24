@@ -1,4 +1,4 @@
-name: Prepare the 0.1.0 downloads
+name: Prepare the 0.1.1 downloads
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
       build:
         description: Operating systems to build
         type: choice
-        options: [all, openbsd, freebsd, debian, windows, macos, macos-arm64, macos-x86_64, assemble]
+        options: [all, openbsd, freebsd, freebsd-14, freebsd-15, linux, windows, macos, assemble]
         default: all
       previous:
         description: Earlier run numbers for unchanged packages, separated by spaces
@@ -21,113 +21,283 @@ permissions:
   contents: read
 
 concurrency:
-  group: prepare-version-0.1.0-${{ inputs.build }}
+  group: prepare-version-0.1.1-${{ inputs.build }}
   cancel-in-progress: false
 
 jobs:
   openbsd:
     if: inputs.build == 'all' || inputs.build == 'openbsd'
-    name: Build and verify OpenBSD 8.0 for amd64
+    name: Build the OpenBSD 8.0 package from the local port
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    timeout-minutes: 60
+    timeout-minutes: 85
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build and install the archive in the virtual machine
-        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1
+      - name: Prepare the source archive and OpenBSD checksum
+        run: sh packaging/openbsd/source.sh port-source
+      - name: Refresh the package lists for the virtual machine
+        run: |
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [ ! -s "$sources" ]; then sources=/etc/apt/sources.list; fi
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::SourceList="$sources" \
+            -o Dir::Etc::SourceParts=- -o APT::Get::List-Cleanup=false update
+      - uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3
         with:
-          release: "8.0"
+          release: '8.0'
+          usesh: true
           sync: rsync
           copyback: true
-          run: sh packaging/unix-release.sh --release openbsd
-      - name: Check the archive returned by the builder
+          run: sh packaging/unix-release.sh --build openbsd
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-openbsd
+          path: |
+            dist/prettypresenter-0.1.1.tgz
+            checks/players_test
+          if-no-files-found: error
+          compression-level: 0
+
+  openbsd-install:
+    needs: openbsd
+    name: Install, launch and remove the package on a clean OpenBSD 8.0 machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: candidate-openbsd
+      - name: Refresh the package lists for the virtual machine
         run: |
-          file=dist/PrettyMusicPresenter-0.1.0-openbsd-8.0-amd64.tar.gz
-          tar -tzf "$file"
-          sha256sum "$file"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [ ! -s "$sources" ]; then sources=/etc/apt/sources.list; fi
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::SourceList="$sources" \
+            -o Dir::Etc::SourceParts=- -o APT::Get::List-Cleanup=false update
+      - uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3
+        with:
+          release: '8.0'
+          usesh: true
+          sync: rsync
+          copyback: false
+          run: sh packaging/unix-release.sh --install openbsd
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: files-openbsd
-          path: dist/
+          path: dist/prettypresenter-0.1.1.tgz
           if-no-files-found: error
           compression-level: 0
 
   freebsd:
-    if: inputs.build == 'all' || inputs.build == 'freebsd'
-    name: Build and verify FreeBSD 15 Quarterly for amd64
+    if: inputs.build == 'all' || startsWith(inputs.build, 'freebsd')
+    name: Build the native FreeBSD ${{ matrix.release }} package on Quarterly
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Build and install the archive in the virtual machine
-        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1
-        with:
-          release: "15.1"
-          sync: rsync
-          copyback: true
-          run: sh packaging/unix-release.sh --release freebsd
-      - name: Check the archive returned by the builder
-        run: |
-          file=dist/PrettyMusicPresenter-0.1.0-freebsd-15-amd64.tar.gz
-          tar -tzf "$file"
-          sha256sum "$file"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: files-freebsd
-          path: dist/
-          if-no-files-found: error
-          compression-level: 0
-
-  debian:
-    if: inputs.build == 'all' || inputs.build == 'debian'
-    name: Build and verify Debian 13 for amd64
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Build and install the archive in Debian
-        run: |
-          docker run --rm --platform linux/amd64 \
-            -v "$GITHUB_WORKSPACE:/src" -w /src debian:13-slim \
-            sh packaging/unix-release.sh --release debian
-      - name: Check the archive returned by the builder
-        run: |
-          file=dist/PrettyMusicPresenter-0.1.0-debian-13-amd64.tar.gz
-          tar -tzf "$file"
-          sha256sum "$file"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: files-debian
-          path: dist/
-          if-no-files-found: error
-          compression-level: 0
-
-  desktop:
-    name: Build and verify ${{ matrix.label }}
-    if: inputs.build == 'all' || startsWith(inputs.build, 'macos') || inputs.build == 'windows'
-    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include: >-
           ${{ fromJSON(
-            inputs.build == 'windows' && '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"}]' ||
-            inputs.build == 'macos-arm64' && '[{"runner":"macos-26","label":"macos-arm64","arch":"clang_64"}]' ||
-            inputs.build == 'macos-x86_64' && '[{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]' ||
-            inputs.build == 'macos' && '[{"runner":"xcode-27","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]' ||
-            '[{"runner":"windows-2025","label":"windows-x64","arch":"win64_msvc2022_64"},{"runner":"xcode-27","label":"macos-arm64","arch":"clang_64"},{"runner":"macos-15-intel","label":"macos-x86_64","arch":"clang_64"}]'
+            inputs.build == 'freebsd-14' && '[{"release":"14.4","major":"14"}]' ||
+            inputs.build == 'freebsd-15' && '[{"release":"15.1","major":"15"}]' ||
+            '[{"release":"14.4","major":"14"},{"release":"15.1","major":"15"}]'
           ) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Refresh the package lists for the virtual machine
+        run: |
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [ ! -s "$sources" ]; then sources=/etc/apt/sources.list; fi
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::SourceList="$sources" \
+            -o Dir::Etc::SourceParts=- -o APT::Get::List-Cleanup=false update
+      - uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          sync: rsync
+          copyback: true
+          run: |
+            case "$(freebsd-version -u)" in '${{ matrix.release }}'-RELEASE*) ;; *) exit 1 ;; esac
+            sh packaging/unix-release.sh --build freebsd quarterly
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-freebsd-${{ matrix.major }}
+          path: |
+            dist/prettypresenter-0.1.1-FreeBSD-${{ matrix.major }}-amd64.pkg
+            checks/players_test
+          if-no-files-found: error
+          compression-level: 0
+
+  freebsd-check:
+    needs: freebsd
+    name: Install, launch and remove the FreeBSD ${{ matrix.target.release }} package on ${{ matrix.catalog }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        target: >-
+          ${{ fromJSON(
+            inputs.build == 'freebsd-14' && '[{"release":"14.4","major":"14"}]' ||
+            inputs.build == 'freebsd-15' && '[{"release":"15.1","major":"15"}]' ||
+            '[{"release":"14.4","major":"14"},{"release":"15.1","major":"15"}]'
+          ) }}
+        catalog: [quarterly, latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: candidate-freebsd-${{ matrix.target.major }}
+      - name: Refresh the package lists for the virtual machine
+        run: |
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [ ! -s "$sources" ]; then sources=/etc/apt/sources.list; fi
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::SourceList="$sources" \
+            -o Dir::Etc::SourceParts=- -o APT::Get::List-Cleanup=false update
+      - uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
+        with:
+          release: ${{ matrix.target.release }}
+          usesh: true
+          sync: rsync
+          copyback: false
+          run: |
+            case "$(freebsd-version -u)" in '${{ matrix.target.release }}'-RELEASE*) ;; *) exit 1 ;; esac
+            sh packaging/unix-release.sh --install freebsd ${{ matrix.catalog }}
+
+  freebsd-install:
+    needs: freebsd-check
+    name: Save the FreeBSD ${{ matrix.major }} package verified on both catalogs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        major: ${{ fromJSON(inputs.build == 'freebsd-14' && '["14"]' || inputs.build == 'freebsd-15' && '["15"]' || '["14","15"]') }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: candidate-freebsd-${{ matrix.major }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: files-freebsd-${{ matrix.major }}
+          path: dist/prettypresenter-0.1.1-FreeBSD-${{ matrix.major }}-amd64.pkg
+          if-no-files-found: error
+          compression-level: 0
+
+  linux-build:
+    if: inputs.build == 'all' || inputs.build == 'linux'
+    name: Build the Linux Flatpak with KDE 6.11
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions@sha256:176cabd582921c60bcfe1362f870017000f2556162b66bf33ddc1071c4693a85
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build a standalone bundle from this commit
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash packaging/flatpak/build.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-candidate
+          path: dist/*.flatpak
+          if-no-files-found: error
+          compression-level: 0
+
+  linux:
+    needs: linux-build
+    name: Install and exercise the Linux Flatpak on a clean host
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: linux-candidate
+          path: dist
+      - name: Test the player, cover, browser helper and KDE script across the sandbox
+        run: |
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [ ! -s "$sources" ]; then sources=/etc/apt/sources.list; fi
+          sudo apt-get -o Acquire::Retries=3 -o Dir::Etc::SourceList="$sources" \
+            -o Dir::Etc::SourceParts=- -o APT::Get::List-Cleanup=false update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            flatpak xvfb xauth xdotool dbus-daemon python3-dbus python3-gi python3-pil python3-xlib
+          if [ ! -d "${XDG_RUNTIME_DIR:-}" ]; then
+            export XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/flatpak-runtime.XXXXXX")"
+          fi
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- \
+            bash packaging/flatpak/test-install.sh dist/*.flatpak
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: files-linux
+          path: dist/*.flatpak
+          if-no-files-found: error
+          compression-level: 0
+
+  windows-build:
+    name: Build the per-user Windows installer
+    if: inputs.build == 'all' || inputs.build == 'windows'
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with:
+          version: '6.10.2'
+          arch: win64_msvc2022_64
+          cache: true
+      - name: Test the application and compile the Inno Setup wizard
+        shell: pwsh
+        run: ./packaging/windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-installer-and-test
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    name: Install, test and remove the Windows x64 application
+    needs: windows-build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-installer-and-test
+          path: dist
+      - name: Exercise the installed application on a clean Windows machine
+        shell: pwsh
+        run: ./packaging/windows/test-install.ps1 -Setup dist/PrettyPresenter-0.1.1-Windows-x64-Setup.exe -Driver dist/players_test.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: files-windows
+          path: dist/PrettyPresenter-0.1.1-Windows-x64-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  macos-build:
+    name: Build the universal disk image and install it on an Intel Mac
+    if: inputs.build == 'all' || inputs.build == 'macos'
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -136,40 +306,83 @@ jobs:
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
         with:
           version: '6.10.2'
-          arch: ${{ matrix.arch }}
+          arch: clang_64
           cache: true
-      - name: Build the Windows zip and test the extracted copy
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./packaging/windows.ps1
-      - name: Build the disk image and test the mounted copy
-        if: runner.os == 'macOS'
-        run: bash packaging/mac.sh
+      - name: Test both processor architectures in the image and run the installed Intel copy
+        run: |
+          test "$(uname -m)" = x86_64
+          bash packaging/mac.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: files-${{ matrix.label }}
-          path: dist/
+          name: macos-universal-image
+          path: dist/PrettyPresenter-0.1.1-macOS-Universal.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    name: Install the same disk image on Apple silicon
+    needs: macos-build
+    runs-on: ${{ inputs.build == 'macos' && 'macos-26' || 'xcode-27' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: macos-universal-image
+          path: dist
+      - name: Test the installed application without a separate Qt installation
+        run: |
+          test "$(uname -m)" = arm64
+          bash packaging/macos/test-install.sh dist/PrettyPresenter-0.1.1-macOS-Universal.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: files-macos
+          path: dist/PrettyPresenter-0.1.1-macOS-Universal.dmg
           if-no-files-found: error
           compression-level: 0
 
   release:
-    name: Check all six downloads and prepare the release
-    concurrency: publish-pretty-music-presenter
-    needs: [openbsd, freebsd, debian, desktop]
+    name: Verify the six installers, record their origin and prepare the release
+    needs: [openbsd, openbsd-install, freebsd, freebsd-check, freebsd-install, linux-build, linux, windows-build, windows, macos-build, macos]
     if: always() && !cancelled() && !failure() && (inputs.build == 'all' || inputs.build == 'assemble' || inputs.previous != '')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    concurrency: publish-pretty-presenter
     permissions:
-      actions: read
       contents: write
+      actions: read
+      attestations: write
+      artifact-metadata: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.1.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify the release files, tag and checksums
+      - name: Check the package sources and downloads
         env:
-          GH_TOKEN: ${{ github.token }}
           EARLIER_RUNS: ${{ inputs.previous }}
-          PUBLISH: ${{ inputs.publish }}
         run: bash packaging/assemble.sh
+      - name: Sign the installers, source archive and checksum list
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            dist/*.pkg
+            dist/*.tgz
+            dist/*.flatpak
+            dist/*.dmg
+            dist/*.exe
+            dist/*.tar.xz
+            dist/SHA256SUMS
+      - name: Verify the draft and publish only when requested
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          PUBLISH: ${{ inputs.publish }}
+        run: bash packaging/publish.sh

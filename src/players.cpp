@@ -120,7 +120,7 @@ public:
             if (check.waitForConnected(100) || !QLocalServer::removeServer(name) ||
                 !channel.listen(name)) {
                 emit owner->problem("The browser extension could not connect to this copy of "
-                                    "Pretty Music Presenter. Other players are still available.");
+                                    "Pretty Presenter. Other players are still available.");
                 return;
             }
         }

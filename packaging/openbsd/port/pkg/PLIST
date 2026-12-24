@@ -1,0 +1,22 @@
+@bin bin/prettypresenter
+@bin bin/prettypresenterbridge
+share/applications/prettypresenter.desktop
+share/doc/prettypresenter/
+share/doc/prettypresenter/LICENSE
+share/doc/prettypresenter/README.md
+share/doc/prettypresenter/assets/
+share/doc/prettypresenter/assets/bsd-first.svg
+share/doc/prettypresenter/assets/presenter.png
+share/doc/prettypresenter/docs/
+share/doc/prettypresenter/docs/banner.png
+share/doc/prettypresenter/docs/details.png
+share/doc/prettypresenter/docs/square.png
+share/icons/hicolor/512x512/apps/prettypresenter.png
+share/prettypresenter/
+share/prettypresenter/extension/
+share/prettypresenter/extension/addon/
+share/prettypresenter/extension/addon/connection.js
+share/prettypresenter/extension/addon/manifest.json
+share/prettypresenter/extension/addon/song.js
+@tag update-desktop-database
+@tag gtk-update-icon-cache %D/share/icons/hicolor

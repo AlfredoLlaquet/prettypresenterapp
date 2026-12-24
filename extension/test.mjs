@@ -71,7 +71,7 @@ const host = port();
 const runtime = {
     onConnect: listener(),
     connectNative(name) {
-        assert.equal(name, "org.prettyapps.music");
+        assert.equal(name, "org.prettyapps.presenter");
         return host;
     }
 };

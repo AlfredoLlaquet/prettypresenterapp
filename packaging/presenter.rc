@@ -1,1 +1,30 @@
+#pragma code_page(65001)
+#include <winver.h>
+
 1 ICON "../assets/presenter.ico"
+1 VERSIONINFO
+ FILEVERSION 0,1,1,0
+ PRODUCTVERSION 0,1,1,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Pretty Presenter™"
+      VALUE "FileVersion", "0.1.1"
+      VALUE "InternalName", "prettypresenter"
+      VALUE "OriginalFilename", "prettypresenter.exe"
+      VALUE "ProductName", "Pretty Presenter™"
+      VALUE "ProductVersion", "0.1.1"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

@@ -20,8 +20,8 @@
 #endif
 
 namespace {
-const auto hostName = QStringLiteral("org.prettyapps.music");
-const auto firefoxId = QStringLiteral("{0971e036-7b35-46e8-8193-fd36e86639ab}");
+const auto hostName = QStringLiteral("org.prettyapps.presenter");
+const auto firefoxId = QStringLiteral("presenter@thecrumbs.org");
 
 int registerBrowser(const QStringList &arguments)
 {
@@ -38,7 +38,7 @@ int registerBrowser(const QStringList &arguments)
 
     QJsonObject manifest{
         {"name", hostName},
-        {"description", "Pretty Music Presenter browser connection"},
+        {"description", "Pretty Presenter browser connection"},
         {"type", "stdio"},
         {"path", QDir::toNativeSeparators(QCoreApplication::applicationFilePath())}};
     if (firefox)

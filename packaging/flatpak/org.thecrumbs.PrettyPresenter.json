@@ -1,0 +1,38 @@
+{
+  "app-id": "org.thecrumbs.PrettyPresenter",
+  "runtime": "org.kde.Platform",
+  "runtime-version": "6.11",
+  "sdk": "org.kde.Sdk",
+  "command": "prettypresenter",
+  "branch": "stable",
+  "separate-locales": false,
+  "rename-desktop-file": "prettypresenter.desktop",
+  "rename-icon": "prettypresenter",
+  "finish-args": [
+    "--share=ipc",
+    "--share=network",
+    "--socket=fallback-x11",
+    "--socket=wayland",
+    "--device=dri",
+    "--talk-name=org.mpris.MediaPlayer2.*",
+    "--talk-name=org.kde.KWin",
+    "--talk-name=org.kde.StatusNotifierWatcher",
+    "--filesystem=xdg-music:ro",
+    "--filesystem=xdg-cache/media-art:ro",
+    "--filesystem=xdg-cache/vlc/art:ro"
+  ],
+  "modules": [
+    {
+      "name": "prettypresenter",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DBUILD_TESTING=OFF",
+        "cmake --build build --parallel \"$FLATPAK_BUILDER_N_JOBS\"",
+        "cmake --install build",
+        "install -Dm644 packaging/flatpak/browser.py /app/share/prettypresenter/browser.py",
+        "install -Dm644 packaging/flatpak/org.thecrumbs.PrettyPresenter.metainfo.xml /app/share/metainfo/org.thecrumbs.PrettyPresenter.metainfo.xml"
+      ],
+      "sources": [{"type": "dir", "path": "source"}]
+    }
+  ]
+}

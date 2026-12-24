@@ -13,38 +13,19 @@ qt_bin=$(dirname "$(command -v macdeployqt)")
 qt_prefix=$("$qt_bin/qmake" -query QT_INSTALL_PREFIX)
 qt_version=$("$qt_bin/qmake" -query QT_VERSION)
 qt_plugins=$("$qt_bin/qmake" -query QT_INSTALL_PLUGINS)
-version=0.1.0
-name="Pretty Music Presenter"
-image="PrettyMusicPresenter-$version-macos-$architecture.dmg"
-work=$(mktemp -d "${TMPDIR:-/tmp}/pretty-music.XXXXXXXX")
+version=0.1.1
+name="Pretty Presenter"
+image="PrettyPresenter-$version-macOS-Universal.dmg"
+work=$(mktemp -d "${TMPDIR:-/tmp}/pretty-presenter.XXXXXXXX")
 build="$work/build"
 payload="$work/image"
 app="$payload/$name.app"
 contents="$app/Contents"
 main="$contents/MacOS/$name"
-helper="$contents/MacOS/prettymusicbridge"
-mount="$work/mounted"
+helper="$contents/MacOS/prettypresenterbridge"
 icon="$source_dir/assets/presenter.icns"
 generated_icon=no
-mounted=no
-
-eject_image() {
-    # Spotlight and code signature checks can briefly hold the mounted image open.
-    for delay in 0 2 4 8 12; do
-        sleep "$delay"
-        if diskutil eject "$mount"; then
-            mounted=no
-            return 0
-        fi
-    done
-    echo "The image is still mounted at $mount." >&2
-    return 1
-}
-
 cleanup() {
-    if [[ $mounted == yes ]]; then
-        eject_image || return
-    fi
     if [[ $generated_icon == yes ]]; then rm -f "$icon"; fi
     rm -rf "$work"
 }
@@ -65,21 +46,28 @@ fi
 
 cmake -S "$source_dir" -B "$build" -G "Unix Makefiles" \
     -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH="$qt_prefix" \
-    -DCMAKE_OSX_ARCHITECTURES="$architecture" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4
+    -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4
 cmake --build "$build" --parallel 3
-cmake --build "$build" --target prettymusicbridge --parallel 3
 ctest --test-dir "$build" --output-on-failure --no-tests=error
 
-mkdir -p "$payload/extension" "$payload/assets" "$mount"
+mkdir -p "$payload/extension" "$payload/assets"
 cp "$source_dir/assets/presenter.png" "$source_dir/assets/bsd-first.svg" "$payload/assets/"
 ditto "$build/$name.app" "$app"
-cp "$build/extension/prettymusicbridge" "$helper"
+cp "$build/extension/prettypresenterbridge" "$helper"
 ditto "$source_dir/extension/addon" "$payload/extension/addon"
 ditto "$source_dir/docs" "$payload/docs"
 cp "$source_dir/LICENSE" "$source_dir/README.md" "$payload/"
 if [[ -d "$qt_prefix/LICENSES" ]]; then ditto "$qt_prefix/LICENSES" "$payload/Qt licenses"; fi
 printf 'This image contains Qt %s. The matching Qt source code is available at\nhttps://download.qt.io/archive/qt/%s/%s/single/\n' \
     "$qt_version" "${qt_version%.*}" "$qt_version" > "$payload/Component sources.txt"
+# The application carries its own guide. The browser files on the image
+# also let the listener choose a permanent folder outside the app.
+resources="$contents/Resources"
+ditto "$payload/docs" "$resources/docs"
+ditto "$payload/assets" "$resources/assets"
+ditto "$payload/extension" "$resources/extension"
+cp "$payload/README.md" "$payload/LICENSE" "$payload/Component sources.txt" "$resources/"
+if [[ -d "$payload/Qt licenses" ]]; then ditto "$payload/Qt licenses" "$resources/Qt licenses"; fi
 ln -s /Applications "$payload/Applications"
 
 plist="$contents/Info.plist"
@@ -112,7 +100,7 @@ done
 
 # Both executables must locate Qt inside the app, even after the app moves.
 for program in "$main" "$helper"; do
-    lipo "$program" -verify_arch "$architecture"
+    lipo "$program" -verify_arch x86_64 arm64
     local_path='@executable_path/../Frameworks'
     has_local_path=no
     while IFS= read -r path; do
@@ -120,7 +108,7 @@ for program in "$main" "$helper"; do
             "$local_path"|'@loader_path/../Frameworks') has_local_path=yes ;;
             "$qt_prefix"/*|"$build"/*) install_name_tool -delete_rpath "$path" "$program" ;;
         esac
-    done < <(otool -l "$program" | awk '/cmd LC_RPATH/{getline; getline; sub(/^[[:space:]]*path /,""); sub(/ \(offset [0-9]+\)$/,""); print}')
+    done < <(otool -arch "$architecture" -l "$program" | awk '/cmd LC_RPATH/{getline; getline; sub(/^[[:space:]]*path /,""); sub(/ \(offset [0-9]+\)$/,""); print}')
     if [[ $has_local_path == no ]]; then
         install_name_tool -add_rpath "$local_path" "$program"
     fi
@@ -132,9 +120,12 @@ done
 
 # Sign the nested code before sealing its enclosing app.
 while IFS= read -r -d '' library; do
+    lipo "$library" -verify_arch x86_64 arm64
     codesign --force --timestamp=none --sign - "$library"
 done < <(find "$plugins" "$contents/Frameworks" -type f -name '*.dylib' -print0)
 for framework in "$contents"/Frameworks/*.framework; do
+    binary=$(basename "$framework" .framework)
+    lipo "$framework/$binary" -verify_arch x86_64 arm64
     codesign --force --timestamp=none --sign - "$framework"
 done
 codesign --force --timestamp=none --sign - "$helper"
@@ -142,17 +133,7 @@ codesign --force --timestamp=none --sign - "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
 hdiutil create -quiet -volname "$name" -srcfolder "$payload" -format UDZO -fs HFS+ "$work/$image"
-hdiutil verify "$work/$image"
-hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$work/$image"
-mounted=yes
-installed="$mount/$name.app"
-codesign --verify --deep --strict "$installed"
-[[ -s "$mount/extension/addon/manifest.json" && -s "$mount/docs/players.md" ]]
-unset DYLD_FRAMEWORK_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_FRAMEWORK_PATH DYLD_FALLBACK_LIBRARY_PATH
-unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QT_QPA_PLATFORM
-"$installed/Contents/MacOS/$name" --smoke-test
-"$build/players_test" --bridge "$installed/Contents/MacOS/prettymusicbridge"
-eject_image
+bash "$source_dir/packaging/macos/test-install.sh" "$work/$image" "$build/players_test"
 mkdir -p "$source_dir/dist"
 mv "$work/$image" "$source_dir/dist/$image"
 shasum -a 256 "$source_dir/dist/$image"

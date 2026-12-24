@@ -1,4 +1,8 @@
 #include "panel.h"
+#include "guide.h"
+#ifdef Q_OS_LINUX
+#include <sys/file.h>
+#endif
 #include "players.h"
 #include "encyclopedia.h"
 #include "history.h"
@@ -42,7 +46,7 @@
 #include <QVBoxLayout>
 
 namespace {
-const auto product = QStringLiteral("Pretty Music Presenter™");
+const auto product = QStringLiteral("Pretty Presenter™");
 
 bool same(const Track &a, const Track &b)
 {
@@ -102,7 +106,7 @@ public:
         req.setAttribute(QNetworkRequest::CacheLoadControlAttribute,QNetworkRequest::PreferCache);
         req.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
         req.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
-        req.setRawHeader("User-Agent","PrettyMusicPresenter/0.1.0 (https://github.com/AlfredoLlaquet/prettymusicpresenterapp)");
+        req.setRawHeader("User-Agent","PrettyPresenter/0.1.1 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
         req.setTransferTimeout(15000);
         auto *reply = network.get(req);
         inFlight = reply;
@@ -131,6 +135,17 @@ class Presenter : public QObject {
     QSystemTrayIcon tray{QApplication::windowIcon()};
     QMenu menu;
     QDialog preferences;
+    QPointer<PresenterGuide> guide;
+
+    void showGuide()
+    {
+        if (!guide) {
+            guide = new PresenterGuide;
+            guide->setAttribute(Qt::WA_DeleteOnClose);
+        }
+        bringForward(*guide);
+    }
+
     QTabWidget *tabs = new QTabWidget;
     QTextBrowser *activity = new QTextBrowser;
     QComboBox *source = new QComboBox;
@@ -282,7 +297,7 @@ class Presenter : public QObject {
     }
     void buildSettings()
     {
-        preferences.setWindowTitle("Pretty Music Presenter™ Settings");
+        preferences.setWindowTitle("Pretty Presenter™ Settings");
         preferences.resize(640,610);
         auto *container = new QVBoxLayout(&preferences);
         container->addWidget(tabs);
@@ -293,7 +308,7 @@ class Presenter : public QObject {
         auto *avatar = new QLabel;
         avatar->setPixmap(QApplication::windowIcon().pixmap(60,60));
         brand->addWidget(avatar);
-        auto *identity = new QLabel("<b>Pretty Music Presenter™</b> &nbsp; 0.1.0<br>Created and directed by Alfredo Llaquet-Alsina.<br>Implemented by ChatGPT.");
+        auto *identity = new QLabel("<b>Pretty Presenter™</b> &nbsp; 0.1.1<br>Created and directed by Alfredo Llaquet-Alsina.<br>Implemented by ChatGPT.");
         brand->addWidget(identity);
         brand->addStretch();
         form->addRow(brand);
@@ -348,9 +363,7 @@ class Presenter : public QObject {
         db->setWordWrap(true);
         form->addRow("Local database",db);
         auto *help = new QPushButton("Read the illustrated guide");
-        connect(help,&QPushButton::clicked,this,[]{
-            QDesktopServices::openUrl(QUrl("https://github.com/AlfredoLlaquet/prettymusicpresenterapp#readme"));
-        });
+        connect(help,&QPushButton::clicked,this,[this]{showGuide();});
         form->addRow(help);
         tabs->addTab(general,"General");
         tabs->addTab(appearanceEditor(panel),"Layout");
@@ -418,8 +431,9 @@ class Presenter : public QObject {
         }
         menu.addSeparator();
         action("Settings…",[this]{showSettings();});
+        action("Pretty Presenter Help…",[this]{showGuide();});
         if (panel.stalled) action("Read recent messages…",[this]{showSettings(3);});
-        action("Quit Pretty Music Presenter",[]{qApp->quit();});
+        action("Quit Pretty Presenter",[]{qApp->quit();});
     }
 public:
     void recover()
@@ -448,7 +462,8 @@ public:
             configureMenu();
             tray.setContextMenu(&menu);
             qApp->processEvents();
-            return available && tabs->count() == 4 && !menu.isEmpty() &&
+            PresenterGuide manual;
+            return manual.ready() && available && tabs->count() == 4 && !menu.isEmpty() &&
                    !panel.grab().isNull() && !preferences.grab().isNull() &&
                    !QImage(":/presenter.png").isNull();
         }
@@ -503,10 +518,11 @@ int main(int argc, char **argv)
     QApplication app(argc,argv);
     app.setQuitOnLastWindowClosed(false);
     app.setOrganizationName("Pretty Apps");
-    app.setApplicationName("Pretty Music Presenter");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationName("Pretty Presenter");
+    app.setApplicationVersion("0.1.1");
     app.setWindowIcon(QIcon(":/presenter.png"));
-    app.setDesktopFileName("prettymusicpresenter");
+    const bool flatpak = qgetenv("FLATPAK_ID") == "org.thecrumbs.PrettyPresenter";
+    app.setDesktopFileName(flatpak ? "org.thecrumbs.PrettyPresenter" : "prettypresenter");
     if (app.arguments().contains("--smoke-test")) {
         QTemporaryDir folder;
         if (!folder.isValid()) return 1;
@@ -519,15 +535,35 @@ int main(int argc, char **argv)
         QMessageBox::critical(nullptr,product,"Cannot open the data folder. Check your account’s write access to "+folder);
         return 2;
     }
-    QString endpoint = "prettymusicpresenter-window-"+QString::fromLatin1(
+    QString endpoint = "prettypresenter-window-"+QString::fromLatin1(
         QCryptographicHash::hash(folder.toUtf8(),QCryptographicHash::Sha256).toHex().left(24));
     QLockFile lock(folder+"/presenter.lock");
     lock.setStaleLockTime(0);
-    if (!lock.tryLock(0)) {
+    bool firstInstance;
+#ifdef Q_OS_LINUX
+    // Each Flatpak launch has private process numbers and a private temporary folder.
+    // The kernel releases this lock even when the owner exits unexpectedly.
+    QFile sharedLock;
+    if (flatpak) {
+        const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+        const QString shared = runtime + "/app/org.thecrumbs.PrettyPresenter";
+        sharedLock.setFileName(shared + "/panel.lock");
+        if (runtime.isEmpty() || !QDir().mkpath(shared) || !sharedLock.open(QIODevice::ReadWrite)) {
+            QMessageBox::critical(nullptr,product,"Cannot open the panel lock in " + shared);
+            return 2;
+        }
+        endpoint = shared + "/panel";
+        firstInstance = flock(sharedLock.handle(), LOCK_EX | LOCK_NB) == 0;
+    } else
+#endif
+    {
+        firstInstance = lock.tryLock(0);
+    }
+    if (!firstInstance) {
         QLocalSocket other;
         other.connectToServer(endpoint);
         if (other.waitForConnected(1800)) return 0;
-        QMessageBox::warning(nullptr,product,"Cannot reach another copy of Pretty Music Presenter. Check the tray icon or write access to "+folder);
+        QMessageBox::warning(nullptr,product,"Cannot reach another copy of Pretty Presenter. Check the tray icon or write access to "+folder);
         return 3;
     }
     QLocalServer server;

@@ -169,7 +169,7 @@ Design Design::read(const QByteArray &data)
 Panel::Panel() : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint),
                  mascot(":/presenter.png")
 {
-    setWindowTitle("Pretty Music Presenter");
+    setWindowTitle("Pretty Presenter");
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
     setMinimumSize(180,55);
@@ -224,7 +224,7 @@ void Panel::present(const Track &song, const Info &details, const Stats &listeni
     track = song;
     info = details;
     stats = listening;
-    setAccessibleName(song.valid() ? QString("%1 by %2").arg(song.title,song.artist) : "Pretty Music Presenter");
+    setAccessibleName(song.valid() ? QString("%1 by %2").arg(song.title,song.artist) : "Pretty Presenter");
     update();
 }
 
@@ -250,7 +250,7 @@ void Panel::setCover(const QImage &image)
 QString Panel::caption(const QString &name) const
 {
     if (name == "Status") return pinned ? "SAVED VIEW" : (track.playing ? "NOW PLAYING" : track.valid() ? "PAUSED" : "READY");
-    if (name == "Song") return track.valid() ? track.title : "Pretty Music Presenter";
+    if (name == "Song") return track.valid() ? track.title : "Pretty Presenter";
     if (name == "Artist") return track.valid() ? track.artist : "Waiting for music";
     if (name == "Album") return track.valid() ? track.album : "Right-click anywhere for settings and history.";
     if (!track.valid()) return {};

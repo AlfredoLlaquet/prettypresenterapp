@@ -8,33 +8,23 @@ if (-not $IsWindows) { throw 'Build the Windows release on Windows.' }
 $source = Split-Path -Parent $PSScriptRoot
 $work = Join-Path $source ("build-windows-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $dist = Join-Path $source 'dist'
-$version = '0.1.0'
-$archive = "PrettyMusicPresenter-$version-windows-x64.zip"
-$package = Join-Path $work 'Pretty Music Presenter'
-$program = Join-Path $package 'prettymusicpresenter.exe'
+$version = '0.1.1'
+$installerName = "PrettyPresenter-$version-Windows-x64-Setup"
+$package = Join-Path $work 'Pretty Presenter'
+$program = Join-Path $package 'prettypresenter.exe'
 $qt = Split-Path -Parent (Get-Command windeployqt.exe -CommandType Application).Source
 $qtPrefix = Split-Path -Parent $qt
 $qtVersion = (& "$qt\qmake.exe" -query QT_VERSION).Trim()
 $plugins = (& "$qt\qmake.exe" -query QT_INSTALL_PLUGINS).Trim()
-$oldPath = $env:PATH
-$oldPlugins = $env:QT_PLUGIN_PATH
-$oldPlatform = $env:QT_QPA_PLATFORM_PLUGIN_PATH
-$oldPlatformName = $env:QT_QPA_PLATFORM
-
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
     cmake -S $source -B $work -A x64 "-DCMAKE_PREFIX_PATH=$qtPrefix" -DBUILD_TESTING=ON
     cmake --build $work --config Release --parallel 3
-    # The optional helper is a separate project under extension, outside the main solution.
-    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    $msbuild = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
-    if (-not $msbuild) { throw 'Install the Visual Studio MSBuild tools for the browser helper.' }
-    & $msbuild "$work\extension\prettymusicbridge.vcxproj" '/p:Configuration=Release' '/p:Platform=x64' '/m:3'
     ctest --test-dir $work -C Release --output-on-failure --no-tests=error
 
     New-Item -ItemType Directory -Path $package, "$package\extension" | Out-Null
-    Copy-Item "$work\Release\prettymusicpresenter.exe" $program
-    Copy-Item "$work\extension\Release\prettymusicbridge.exe" $package
+    Copy-Item "$work\Release\prettypresenter.exe" $program
+    Copy-Item "$work\extension\Release\prettypresenterbridge.exe" $package
     Copy-Item "$source\extension\addon" "$package\extension" -Recurse
     New-Item -ItemType Directory -Path "$package\assets" | Out-Null
     Copy-Item "$source\assets\presenter.png", "$source\assets\bsd-first.svg" "$package\assets"
@@ -56,12 +46,17 @@ try {
         if (-not (Test-Path "$package\$name.dll")) { throw "The package is missing $name.dll." }
     }
 
-    # Include the complete Microsoft installer. Users can run it if Windows needs the runtime.
-    $runtime = Join-Path $package 'vc_redist.x64.exe'
-    Invoke-WebRequest 'https://aka.ms/vc14/vc_redist.x64.exe' -OutFile $runtime -MaximumRetryCount 3
-    $signature = Get-AuthenticodeSignature -LiteralPath $runtime
-    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation(,|$)') {
-        throw 'The downloaded Visual C++ installer did not pass the Microsoft signature check.'
+    # The per-account installer needs no elevation. Supply the redistributable
+    # Visual C++ libraries beside both programs, even on a fresh machine.
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $studio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $studio) { throw 'Install Visual Studio with the x64 C++ tools.' }
+    $runtime = Get-ChildItem "$studio\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if (-not $runtime) { throw 'The Visual C++ tools did not include the redistributable x64 libraries.' }
+    Copy-Item "$($runtime.FullName)\*.dll" $package
+    foreach ($dll in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
+        if (-not (Test-Path "$package\$dll")) { throw "The Visual C++ runtime is missing $dll." }
     }
     if (Test-Path "$qtPrefix\LICENSES" -PathType Container) {
         Copy-Item "$qtPrefix\LICENSES" "$package\Qt licenses" -Recurse
@@ -70,42 +65,18 @@ try {
     Set-Content -LiteralPath "$package\Component sources.txt" -Value @(
         "This package includes Qt $qtVersion. The matching Qt source code is available at",
         "https://download.qt.io/archive/qt/$series/$qtVersion/single/",
-        "Microsoft publishes the Visual C++ runtime installer at",
-        "https://aka.ms/vc14/vc_redist.x64.exe"
+        "The Microsoft Visual C++ runtime libraries come from the Visual Studio x64 redistributable."
     )
 
-    $zip = Join-Path $work $archive
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($package, $zip, 'Optimal', $true)
-    $expanded = Join-Path $work 'unpacked'
-    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $expanded)
-    $installed = Join-Path $expanded 'Pretty Music Presenter'
-    foreach ($file in @('prettymusicpresenter.exe', 'prettymusicbridge.exe', 'sqldrivers\qsqlite.dll',
-                        'extension\addon\manifest.json', 'README.md', 'docs\players.md', 'vc_redist.x64.exe')) {
-        if ((Get-FileHash "$installed\$file").Hash -ne (Get-FileHash "$package\$file").Hash) {
-            throw "The extracted file differs from the original $file."
-        }
-    }
-    & "$work\Release\players_test.exe" --bridge "$installed\prettymusicbridge.exe"
-
-    # Let the extracted copy resolve its own Qt dependencies, without access to the build tools.
-    $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-    $env:QT_PLUGIN_PATH = $null
-    $env:QT_QPA_PLATFORM_PLUGIN_PATH = $null
-    $env:QT_QPA_PLATFORM = $null
-    $process = Start-Process -FilePath "$installed\prettymusicpresenter.exe" -WorkingDirectory $installed -ArgumentList '--smoke-test' -PassThru
-    if (-not $process.WaitForExit(60000)) {
-        $process.Kill()
-        throw 'The packaged app did not finish its startup test within a minute.'
-    }
-    if ($process.ExitCode -ne 0) { throw "The packaged app exited with code $($process.ExitCode)." }
-
+    $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+    if (-not (Test-Path $compiler)) { $compiler = (Get-Command ISCC.exe -CommandType Application).Source }
+    Copy-Item (Join-Path (Split-Path $compiler) 'license.txt') "$package\Inno Setup license.txt"
+    & $compiler "/DAppVersion=$version" "/DPayloadDir=$package" "/DOutputFolder=$work" "/DInstallerName=$installerName" "$PSScriptRoot\windows\setup.iss"
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
-    Move-Item -LiteralPath $zip -Destination "$dist\$archive" -Force
-    Get-FileHash -LiteralPath "$dist\$archive" -Algorithm SHA256
+    Move-Item -LiteralPath "$work\$installerName.exe" -Destination "$dist\$installerName.exe" -Force
+    Get-FileHash -LiteralPath "$dist\$installerName.exe" -Algorithm SHA256
+    # The test program travels separately from the installer and is never published.
+    Copy-Item "$work\Release\players_test.exe" "$dist\players_test.exe"
 } finally {
-    $env:PATH = $oldPath
-    $env:QT_PLUGIN_PATH = $oldPlugins
-    $env:QT_QPA_PLATFORM_PLUGIN_PATH = $oldPlatform
-    $env:QT_QPA_PLATFORM = $oldPlatformName
     Remove-Item -LiteralPath $work -Recurse -Force
 }

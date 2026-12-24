@@ -1,5 +1,5 @@
 TEMPLATE = app
-TARGET = prettymusicbridge
+TARGET = prettypresenterbridge
 CONFIG += console c++17
 CONFIG -= app_bundle
 QT -= gui

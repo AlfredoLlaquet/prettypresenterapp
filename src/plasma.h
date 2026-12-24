@@ -26,21 +26,30 @@ inline void applyPlasmaPanelOptions(QWidget *panel)
         if (!panel->isVisible()) return;
         const auto bus = QDBusConnection::sessionBus();
         if (!bus.isConnected()) return;
-        const auto folder = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-        if (folder.isEmpty()) return;
+        // KWin runs outside the sandbox. Flatpak's own cache has the same
+        // absolute path on both sides, unlike its private temporary directory.
+        const bool flatpak = qgetenv("FLATPAK_ID") == "org.thecrumbs.PrettyPresenter";
+        const auto folder = QStandardPaths::writableLocation(
+            flatpak ? QStandardPaths::CacheLocation : QStandardPaths::RuntimeLocation);
+        if (folder.isEmpty() || !QDir().mkpath(folder)) return;
         auto file = QSharedPointer<QTemporaryFile>::create(
-            QDir(folder).filePath("pretty-music-XXXXXX.js"));
+            QDir(folder).filePath("pretty-presenter-XXXXXX.js"));
         if (!file->open()) return;
 
-        // Only a process number and a Boolean enter the script. It never contains song data.
+        // The sandbox sees a different process number from KWin. Identify
+        // its single panel by the installed desktop ID and the fixed title.
+        const auto match = flatpak
+            ? QStringLiteral("(w.desktopFileName === 'org.thecrumbs.PrettyPresenter' || "
+                             "w.resourceClass === 'org.thecrumbs.PrettyPresenter')")
+            : QStringLiteral("w.pid === %1").arg(QCoreApplication::applicationPid());
         const QByteArray script = QStringLiteral(R"JS(
             for (const w of workspace.windowList()) {
-                if (w.pid === %1 && w.caption === "Pretty Music Presenter") {
+                if (%1 && w.caption === "Pretty Presenter") {
                     w.skipTaskbar = true;
                     w.keepAbove = %2;
                 }
             }
-        )JS").arg(QCoreApplication::applicationPid())
+        )JS").arg(match)
              .arg(panel->windowFlags().testFlag(Qt::WindowStaysOnTopHint) ? "true" : "false")
              .toUtf8();
         if (file->write(script) != script.size() || !file->flush()) return;

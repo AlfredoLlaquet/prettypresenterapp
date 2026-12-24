@@ -459,7 +459,7 @@ class ListeningWindow final : public QDialog {
 public:
     explicit ListeningWindow(History &owner) : history(owner)
     {
-        setWindowTitle(tr("Listening history — Pretty Music Presenter™"));
+        setWindowTitle(tr("Listening history — Pretty Presenter™"));
         setAttribute(Qt::WA_QuitOnClose, false);
         resize(1040, 575);
         auto *layout = new QVBoxLayout(this);
