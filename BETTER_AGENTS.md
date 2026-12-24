@@ -10,7 +10,7 @@ The release provides FreeBSD 14 and 15 packages, a package built from an OpenBSD
 
 ### Release checks
 
-The browser simulation and local packaging checks passed. The six native downloads still need builds, installation tests, checksum and signed build verification. Run the manual release workflow for all targets. Record the run address here, repair any failed targets and verify the assembled downloads before publication. After verification, update the download table and advance the default branch without forcing it.
+[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) builds all six downloads and checks their installation. The local browser simulation, file map and source archive checks passed. Inspect the results, resolve any failed checks, verify the release draft and publish the checked packages. Then check their actual sizes and download links before advancing the public branch.
 
 ## Application behavior
 
