@@ -206,7 +206,7 @@ class Transfer {
             result.account = drive.account();
         }
         owner = destination(result.account);
-        cache = QFileInfo(request.databasePath).absolutePath() + "/cloud-transfers/" + owner;
+        cache = QFileInfo(request.databasePath).absolutePath() + "/cloud-transfers";
         return true;
     }
 
@@ -258,11 +258,18 @@ class Transfer {
         return file.error() == QFile::NoError ? QString::fromLatin1(hash.result().toHex()) : QString();
     }
 
+    QString incomingPath(const QString &name) const
+    {
+        // A full cloud filename plus a separate account folder can exceed
+        // SQLite's path limit on Windows. Keep both identities in one digest.
+        return cache + "/" + digest((owner + "/" + name).toUtf8()) + ".sqlite";
+    }
+
     bool download(const QString &name)
     {
         if (canceled()) return false;
         const auto expected = name.right(71).left(64);
-        const auto path = cache + "/" + name;
+        const auto path = incomingPath(name);
         if (QFileInfo(path).isSymLink() || !QDir().mkpath(cache) || QFileInfo(cache).isSymLink())
             return stop("Cannot prepare the private folder for incoming music. Check the local database folder.");
 #ifdef Q_OS_UNIX
@@ -329,7 +336,7 @@ class Transfer {
         for (bool snapshot : {true, false}) {
             for (const auto &name : downloads) {
                 if (full(name) != snapshot) continue;
-                if (canceled() || !MusicReplica::applyPackage(target, cache + "/" + name, error, snapshot))
+                if (canceled() || !MusicReplica::applyPackage(target, incomingPath(name), error, snapshot))
                     return false;
             }
         }
@@ -410,7 +417,7 @@ class Transfer {
         if (!download(name)) return false;
         if (link.generation != generation || link.owner != owner) link = {owner, generation, -1, {}};
         if (!confirmUpload(name, remote.files.value(name).revision, through)) return false;
-        QFile::remove(cache + "/" + name);
+        QFile::remove(incomingPath(name));
         return true;
     }
 
@@ -499,7 +506,7 @@ class Transfer {
         // uploaded by a different computer during consolidation must survive.
         report("Checking the new complete copy before retiring earlier changes…");
         if (!download(name)) return false;
-        QFile::remove(cache + "/" + name);
+        QFile::remove(incomingPath(name));
         if (!transaction([&] {
             if (!execute(query, "DELETE FROM cloud_cleanup", {}, error)) return false;
             for (const auto &old : remote.files) {
@@ -537,7 +544,7 @@ class Transfer {
         }
         if (!integrate(joining, localMusic, choice)) return false;
         result.linked = choice != Choice::UseComputer;
-        for (const auto &name : downloads) QFile::remove(cache + "/" + name);
+        for (const auto &name : downloads) QFile::remove(incomingPath(name));
         if (!publish(choice == Choice::UseComputer)) return false;
         result.pending = MusicReplica::changesSince(db, link.sent, error);
         if (result.pending < 0) return false;

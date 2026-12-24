@@ -14,7 +14,11 @@ Preserve the checks on the account, folder, generation, file revisions, checksum
 
 The Debian 13 QEMU desktop passed the application startup and offline guide checks, listening history and encyclopedia regressions, simulated provider transfers, database merging, conflict resolution through Settings, cancellation and synchronization across simulated computers. Checks included a lost reply, a corrupt transfer, separate listens at the same instant, both replacement choices and concurrent edits. The desktop also displayed the local default in Cloud Storage and the instructions for a missing Google client file. No personal cloud account was used.
 
-[Run 18](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51632159981) started the six distribution builds and installation checks from `4502046cb438756a772f990320f40027472fa94e`. Publication depends on successful checks. Verify the signed record, immutable status and published files before adding measured download sizes to the README and advancing the public branch.
+Two isolated desktop profiles also exchanged individual listening records using the running application and a simulated Proton program. The second profile sent a new listen on exit. The first received it on restart. Both the complete copy and the update passed the SQLite integrity check and contained only the transfer header, recordings, listens and encyclopedia.
+
+[Run 18](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51632159981) passed the Linux installation test. On both FreeBSD versions and OpenBSD the simulated drive could invoke a one-time callback twice. The test now explicitly clears the callback before invocation. Windows could not open a downloaded change with a long path. Incoming transfers now use a single digest of the destination and file name. The revised synchronization test and startup check passed on Debian. The previous Mac job was still waiting for a machine when the obsolete run was canceled. Nothing was published.
+
+Run the six distribution builds and installation checks for this revision. Publication depends on successful checks. Verify the signed record, immutable status and published files before adding measured download sizes to the README and advancing the public branch.
 
 ## Version 0.1.1
 

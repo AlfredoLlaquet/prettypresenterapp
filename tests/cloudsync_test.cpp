@@ -5,11 +5,13 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMap>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <cstdio>
+#include <utility>
 
 using namespace Cloud;
 namespace {
@@ -26,6 +28,7 @@ public:
     bool exists = false, offline = false, loseReply = false, corrupt = false;
     bool signedIn = false, postponeTrash = false;
     int uploads = 0, downloads = 0, retired = 0;
+    qsizetype longestDownloadName = 0;
     QMap<QString, QByteArray> files;
     std::function<void()> duringUpload;
 
@@ -53,7 +56,7 @@ public:
         if (!revision.isEmpty() || files.contains(name) || !input.open(QIODevice::ReadOnly)) return false;
         ++uploads;
         files.insert(name, input.readAll());
-        auto hook = std::move(duringUpload);
+        auto hook = std::exchange(duringUpload, {});
         if (hook) hook();
         if (!loseReply) return true;
         loseReply = false;
@@ -63,6 +66,7 @@ public:
     bool download(const QString &name, const QString &path) override
     {
         ++downloads;
+        longestDownloadName = qMax(longestDownloadName, QFileInfo(path).fileName().size());
         if (!files.contains(name)) return false;
         QFile output(path);
         auto data = files.value(name);
@@ -195,7 +199,7 @@ int main(int argc, char **argv)
     drive.corrupt = false;
     CHECK(laptop.sync(drive) == Result::Success && laptop.count() == 62);
     CHECK(fresh.sync(drive, true) == Result::Success && fresh.count() == 62);
-    CHECK(fresh.last.pending == 0);
+    CHECK(fresh.last.pending == 0 && drive.longestDownloadName <= 72);
 
     Computer replace("replace", drive);
     CHECK(replace.open() && replace.listen(3));
