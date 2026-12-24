@@ -10,9 +10,13 @@ The release provides FreeBSD 14 and 15 packages, a package built from an OpenBSD
 
 ### Release checks
 
-[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) passed clean installation, launch and removal on OpenBSD 8.0, FreeBSD 14.4 and 15.1 with both package catalogs, and Windows x64. [Run 12](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51590497574) passed on Linux with separate test clicks. The installed Flatpak exchanged playback information and commands with the simulated player and browser, displayed a local cover and received a second launch. The KWin test used a simulated service.
+[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) built all six installers. Clean installation, launch and removal passed on OpenBSD 8.0, FreeBSD 14.4 and 15.1 with both the Quarterly and Latest catalogs, Windows x64 and an Intel Mac.
 
-Run 11 installed and tested the universal disk image on an Intel Mac. The first Apple silicon test stopped when `lipo` rejected the command syntax. [Run 13](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51595185700) had no available macOS 26 machine. [Run 14](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51597959925) checks both executables with `lipo -archs` on the Xcode 27 machine. Different Mac images can check the same installer independently. [Run 15](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51598357001) checks the same disk image on macOS 15 and [Run 16](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51601479012) checks it on macOS 26. After an Apple silicon installation passes, assemble that download together with the Linux download from run 12 and the remaining packages from run 11. Verify the signed release, update the download table and advance the public branch.
+[Run 12](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51590497574) verified the installed Flatpak after the test separated two clicks on the same button. The app saved a listen, displayed a local cover, accepted a second launch and exchanged commands with a simulated player and browser. A simulated KWin service checked the panel requests.
+
+[Run 15](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51598357001) installed the same disk image on Apple silicon, checked both architectures in the application and helper, opened the installed copy after ejecting the image and removed it. The revised test uses `lipo -archs`. The unassigned checks in [Run 13](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51595185700), [Run 14](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51597959925) and [Run 16](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51601479012) contributed no packages.
+
+All six installation checks have passed. Assemble the packages from runs 51598357001, 51590497574 and 51589661305, in that order. Sign the release, check the draft and the published downloads, then update the installation table and advance the public branch.
 
 ## Application behavior
 
