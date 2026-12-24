@@ -78,12 +78,12 @@ Choose one download for **Pretty Presenter™ 0.2.0**. The first column takes yo
 
 | System | Compatibility | Download |
 | --- | --- | --- |
-| [FreeBSD 14](#install-on-freebsd) | 14.4 and later in the 14.x series, amd64 | [prettypresenter-0.2.0-FreeBSD-14-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0-FreeBSD-14-amd64.pkg) |
-| [FreeBSD 15](#install-on-freebsd) | 15.1 and later in the 15.x series, amd64 | [prettypresenter-0.2.0-FreeBSD-15-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0-FreeBSD-15-amd64.pkg) |
-| [OpenBSD](#install-on-openbsd) | 8.0, amd64 | [prettypresenter-0.2.0.tgz](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0.tgz) |
-| [Linux](#install-on-linux) | x86_64 with Flatpak and the KDE 6.11 runtime | [PrettyPresenter-0.2.0-Linux-x86_64.flatpak](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-Linux-x86_64.flatpak) |
-| [macOS](#install-on-macos) | 14.4 or later, Apple silicon or Intel | [PrettyPresenter-0.2.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-macOS-Universal.dmg) |
-| [Windows](#install-on-windows) | Windows 10 version 1903 or later and Windows 11, x64 | [PrettyPresenter-0.2.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-Windows-x64-Setup.exe) |
+| [FreeBSD 14](#install-on-freebsd) | 14.4 and later in the 14.x series, amd64 | [prettypresenter-0.2.0-FreeBSD-14-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0-FreeBSD-14-amd64.pkg) (833 kB) |
+| [FreeBSD 15](#install-on-freebsd) | 15.1 and later in the 15.x series, amd64 | [prettypresenter-0.2.0-FreeBSD-15-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0-FreeBSD-15-amd64.pkg) (831 kB) |
+| [OpenBSD](#install-on-openbsd) | 8.0, amd64 | [prettypresenter-0.2.0.tgz](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0.tgz) (1.74 MB) |
+| [Linux](#install-on-linux) | x86_64 with Flatpak and the KDE 6.11 runtime | [PrettyPresenter-0.2.0-Linux-x86_64.flatpak](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-Linux-x86_64.flatpak) (953 kB) |
+| [macOS](#install-on-macos) | 14.4 or later, Apple silicon or Intel | [PrettyPresenter-0.2.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-macOS-Universal.dmg) (31.95 MB) |
+| [Windows](#install-on-windows) | Windows 10 version 1903 or later and Windows 11, x64 | [PrettyPresenter-0.2.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-Windows-x64-Setup.exe) (20.29 MB) |
 
 The abbreviations **amd64**, **x86_64** and **x64** all mean 64-bit Intel or AMD processors. To compile the app yourself, download the [source archive](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0.tar.xz) and follow [Build from source](#build-from-source).
 

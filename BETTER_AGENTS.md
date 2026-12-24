@@ -10,7 +10,7 @@ The app keeps the live database on local storage. An interruption can leave chan
 
 Preserve the checks on the account, folder, generation, file revisions, checksums and transfer schema. Use the same Google desktop client on each participating computer and keep the permission limited to `drive.file`. Never transfer the live database, a journal, an API key, a sign-in or a local setting. Keep destructive decisions explicit and back up the affected music first. Retire only revisions included in a verified complete copy. Keep automatic retries independent of the interface. An expired sign-in requires an explicit connection.
 
-### Verification in progress
+### Release checks for 0.2.0
 
 The Debian 13 QEMU desktop passed the application startup and offline guide checks, listening history and encyclopedia regressions, simulated provider transfers, database merging, conflict resolution through Settings, cancellation and synchronization across simulated computers. Checks included a lost reply, a corrupt transfer, separate listens at the same instant, both replacement choices and concurrent edits. The desktop also displayed the local default in Cloud Storage and the instructions for a missing Google client file. No personal cloud account was used.
 
@@ -22,7 +22,7 @@ Two isolated desktop profiles also exchanged individual listening records using 
 
 [Run 21](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51636617446) verified the same disk image, installed the app on Apple silicon with macOS 26, opened it after ejecting the image and removed it. The unassigned retry in run 19 and the unassigned macOS 15 check in [run 20](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51635720236) were canceled after the installation succeeded.
 
-[Run 22](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51637759557) is assembling the verified files from runs 21 and 19 for publication at `cb579326fb6d476a8846034f8e580ba524723054`. Check the release records and downloads, add the measured sizes to the README and advance the public branch.
+[Run 22](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51637759557) assembled the verified packages from runs 21 and 19 and published the [immutable release](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/tag/v0.2.0) at `cb579326fb6d476a8846034f8e580ba524723054`. GitHub verified the signed build record, release attestation, tag and each published asset. The release job downloaded all nine files and compared them byte for byte with the originals. The six installers and source archive also matched the seven published checksums. The README lists all the direct links and the measured download sizes.
 
 ## Version 0.1.1
 
