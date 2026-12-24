@@ -116,7 +116,7 @@ struct History::Data {
     QSqlDatabase database;
     QPointer<QDialog> window;
     QString error;
-    bool ready = false;
+    bool ready = false, pausedForRestore = false;
     qint64 thresholdMs = 0;
     qint64 lastObservation = 0;
     qint64 missingSince = -1;
@@ -233,10 +233,19 @@ void History::finish()
         save();
 }
 
+bool History::finishListening(bool pauseWrites)
+{
+    data->retryAfter = 0;
+    finish();
+    if (!data->pending.empty()) return false;
+    data->pausedForRestore = pauseWrites;
+    return true;
+}
+
 void History::save()
 {
     auto &d = *data;
-    if (!d.ready || d.clock.elapsed() < d.retryAfter)
+    if (!d.ready || d.pausedForRestore || d.clock.elapsed() < d.retryAfter)
         return;
 
     while (!d.pending.empty() || d.current.track.valid()) {
@@ -363,7 +372,7 @@ void History::observeAt(Track track, qint64 now, qint64 wallTime)
 void History::rememberInfo(const Track &input, const Info &info)
 {
     auto &d = *data;
-    if (!d.ready || !input.valid())
+    if (!d.ready || d.pausedForRestore || !input.valid())
         return;
     const auto track = normalized(input);
     QSqlQuery query(d.database);
@@ -556,7 +565,7 @@ public:
         });
         connect(older, &QPushButton::clicked, this, [this] {
             if (!rows.isEmpty())
-                cursors.append(rows.constLast().id);
+                cursors.append({rows.constLast().started, rows.constLast().id});
             reload();
         });
         connect(table, &QTableWidget::itemSelectionChanged, this, &ListeningWindow::describe);
@@ -568,6 +577,13 @@ public:
         connect(table, &QTableWidget::cellActivated, this, inspect);
         connect(details, &QPushButton::clicked, this, inspect);
         connect(closeButton, &QPushButton::clicked, this, &QWidget::hide);
+    }
+
+    void resetPages()
+    {
+        cursors.clear();
+        rows.clear();
+        if (isVisible()) reload();
     }
 
     void reload()
@@ -598,8 +614,9 @@ public:
         )");
         QVariantList values;
         if (!cursors.isEmpty()) {
-            filter += " AND p.id < ?";
-            values.append(cursors.constLast());
+            filter += " AND (p.started,p.id) < (?,?)";
+            values.append(cursors.constLast().first);
+            values.append(cursors.constLast().second);
         }
         const auto term = search->text().simplified().normalized(QString::NormalizationForm_C).toCaseFolded();
         if (!term.isEmpty()) {
@@ -622,7 +639,7 @@ public:
             filter += kind->currentIndex() == 1 ? " AND p.heard_ms >= ?" : " AND p.heard_ms < ?";
             values.append(d.thresholdMs);
         }
-        filter += " ORDER BY p.id DESC LIMIT 101";
+        filter += " ORDER BY p.started DESC, p.id DESC LIMIT 101";
 
         int selectedRow = 0;
         QSqlQuery query(d.database);
@@ -648,7 +665,7 @@ public:
                 track.album = query.value(4).toString();
                 track.source = query.value(9).toString();
                 track.durationMs = query.value(10).toLongLong();
-                rows.append({id, track});
+                rows.append({id, query.value(1).toLongLong(), track});
                 table->insertRow(index);
                 for (int column = 0; column < table->columnCount(); ++column) {
                     const auto value = query.value(column + 1);
@@ -680,7 +697,7 @@ public:
 
 private:
     struct Row {
-        qint64 id;
+        qint64 id, started;
         Track track;
     };
     void describe()
@@ -718,9 +735,21 @@ private:
     QPushButton *older = new QPushButton(tr("Older"));
     QPushButton *newer = new QPushButton(tr("Newer"));
     QTimer refresh;
-    QList<qint64> cursors;
+    QList<QPair<qint64, qint64>> cursors;
     QList<Row> rows;
 };
+
+void History::refreshMusic(bool replaced)
+{
+    data->cachedTrack = {};
+    if (data->pausedForRestore) {
+        data->pausedForRestore = false;
+        save();
+    }
+    if (replaced && data->window)
+        static_cast<ListeningWindow *>(data->window.data())->resetPages();
+    emit changed();
+}
 
 void History::showWindow()
 {

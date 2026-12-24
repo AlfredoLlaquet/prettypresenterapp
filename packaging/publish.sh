@@ -28,15 +28,15 @@ release_info=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
 if [[ -z $release_info ]]; then
     notes=$(mktemp)
     cat > "$notes" <<END
-## Pretty Presenter™ 0.1.1
+## Pretty Presenter™ 0.2.0
 
-Follow the song playing on your desktop, control playback and search your listening history. You can build a music encyclopedia as you listen. Open **Pretty Presenter Help** from the panel menu to read the illustrated guide offline.
+Share your listening history and music encyclopedia across computers through Google Drive or Proton Drive. Each computer keeps its own panel layout. You can keep listening and editing offline. On OpenBSD, use Google Drive. Cloud storage starts switched off. Open **Pretty Presenter Help** from the panel menu to read the illustrated guide offline.
 
 ## Downloads
 
 Choose a system in the [installation table](https://github.com/$GH_REPO/blob/$TAG/README.md#install). The two FreeBSD packages cover 14.x and 15.x. OpenBSD uses a native package, Linux uses Flatpak, and the Mac disk image works on Intel and Apple silicon. The Windows installer sets up the app for your account.
 
-[Verify the download](https://github.com/$GH_REPO/blob/$TAG/README.md#verify-a-download) with the checksum list and signed build record below. The [source archive](https://github.com/$GH_REPO/releases/download/$TAG/prettypresenter-0.1.1.tar.xz) includes the browser extension and packaging tools.
+[Verify the download](https://github.com/$GH_REPO/blob/$TAG/README.md#verify-a-download) with the checksum list and signed build record below. The [source archive](https://github.com/$GH_REPO/releases/download/$TAG/prettypresenter-0.2.0.tar.xz) includes the browser extension and packaging tools.
 END
     gh release create "$TAG" --draft --target "$commit" --title "Pretty Presenter™ ${TAG#v}" --notes-file "$notes"
     release_info=$(gh release view "$TAG" --json databaseId,isDraft,targetCommitish |

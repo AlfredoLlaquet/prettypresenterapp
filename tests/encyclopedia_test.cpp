@@ -1,4 +1,5 @@
 #include "encyclopedia.h"
+#include "musicreplica.h"
 
 #include <QApplication>
 #include <QDialog>
@@ -129,6 +130,8 @@ int main(int argc, char **argv) {
     {
         Encyclopedia book(server, nullptr);
         CHECK(book.initialize());
+        QString reason;
+        CHECK(MusicReplica::initialize(database, reason));
         std::unique_ptr<QWidget> settings(book.settingsWidget());
         book.lookup(song);
         book.refresh(song);

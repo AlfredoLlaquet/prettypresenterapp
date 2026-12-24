@@ -12,7 +12,9 @@ public:
     explicit Encyclopedia(QObject *parent = nullptr);
     Encyclopedia(QNetworkAccessManager &network, QObject *parent);
     bool initialize();
-    Info lookup(const Track &track);
+    Info lookup(const Track &track, bool requestMissing = true);
+    bool prepareRestore();
+    void resumeAfterRestore();
     QWidget *settingsWidget();
     void edit(const Track &track);
     void refresh(const Track &track);

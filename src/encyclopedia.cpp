@@ -52,7 +52,7 @@ QString identity(const Track &track, int level) {
 
 struct Entry {
     QString key;
-    QJsonObject facts, edits;
+    QJsonObject facts, edits, previousFacts, previousEdits;
 
     QString value(const QString &field) const {
         return (edits.contains(field) ? edits : facts).value(field).toString();
@@ -108,6 +108,8 @@ struct Page {
                 entry->facts = facts.object();
                 entry->edits = edits.object();
             } else if (query.lastError().isValid()) return false;
+            entry->previousFacts = entry->facts;
+            entry->previousEdits = entry->edits;
             query.finish();
         }
         return true;
@@ -357,6 +359,8 @@ public:
     QElapsedTimer sinceMusicBrainz;
     QList<Job> queue;
     QPointer<QNetworkReply> active;
+    bool restoring = false;
+    int editors = 0;
     bool ready = false, musicBrainz = false, providerPaused = false;
     int provider, dailyLimit, port;
     QByteArray key;
@@ -407,9 +411,46 @@ public:
     }
 
     // Reserve a request and mark its fields in one transaction before sending any paid traffic.
-    bool save(const Page &page, bool charge = false) {
+    bool save(Page &page, bool charge = false) {
         auto database = QSqlDatabase::database();
-        if (!database.transaction()) return databaseError();
+        if (restoring) return false;
+        if (!QSqlQuery(database).exec("BEGIN IMMEDIATE")) {
+            record("The database is busy. The current edit or lookup could not be saved. Try again.", true);
+            return false;
+        }
+        // Another computer can finish an import after the editor or network
+        // reply read an entry. Apply only the fields changed by this action.
+        Page latest = page;
+        for (auto *entry : {&latest.artist, &latest.album, &latest.recording}) {
+            entry->facts = {};
+            entry->edits = {};
+        }
+        if (!latest.read()) {
+            database.rollback();
+            return databaseError();
+        }
+        auto rebase = [](Entry &change, const Entry &current) {
+            auto updates = current.edits;
+            auto keys = change.edits.keys() + change.previousEdits.keys();
+            keys.removeDuplicates();
+            for (const auto &key : keys) {
+                if (change.edits.value(key) == change.previousEdits.value(key)) continue;
+                if (current.edits.value(key) != change.previousEdits.value(key) &&
+                    current.edits.value(key) != change.edits.value(key)) return false;
+                updates.insert(key, change.edits.value(key));
+            }
+            auto facts = current.facts;
+            for (auto it = change.facts.constBegin(); it != change.facts.constEnd(); ++it)
+                if (change.previousFacts.value(it.key()) != it.value()) facts.insert(it.key(), it.value());
+            change.facts = facts;
+            change.edits = updates;
+            return true;
+        };
+        if (!rebase(page.artist, latest.artist) || !rebase(page.album, latest.album) ||
+            !rebase(page.recording, latest.recording)) {
+            database.rollback();
+            return false;
+        }
         bool success = true;
         if (charge) {
             QSqlQuery usage;
@@ -439,7 +480,7 @@ public:
     }
 
     void enqueue(const Track &track, bool force) {
-        if (!ready || !track.valid()) return;
+        if (restoring || !ready || !track.valid()) return;
         if (track.artist.trimmed().isEmpty()) {
             if (force) record("The player did not supply an artist. No search was sent.", true);
             return;
@@ -488,7 +529,7 @@ public:
         const auto &job = queue.first();
         if (job.step != AskProvider) {
             request.setRawHeader("User-Agent",
-                "PrettyPresenter/0.1.1 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
+                "PrettyPresenter/0.2.0 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
             sinceMusicBrainz.start();
         }
         current = job.step == SearchRecording ? "Looking up a recording on MusicBrainz." :
@@ -625,11 +666,22 @@ bool Encyclopedia::initialize() {
     return d->ready || d->databaseError();
 }
 
-Info Encyclopedia::lookup(const Track &track) {
+bool Encyclopedia::prepareRestore() {
+    if (d->editors) return false;
+    d->cancel();
+    d->restoring = true;
+    return true;
+}
+
+void Encyclopedia::resumeAfterRestore() {
+    d->restoring = false;
+}
+
+Info Encyclopedia::lookup(const Track &track, bool requestMissing) {
     if (!track.valid()) return {};
     Page page(track);
     if (!d->load(page)) return {};
-    if (track.playing) d->enqueue(track, false);
+    if (requestMissing && track.playing) d->enqueue(track, false);
     return page.info();
 }
 
@@ -771,10 +823,12 @@ QWidget *Encyclopedia::settingsWidget() {
 }
 
 void Encyclopedia::edit(const Track &track) {
-    if (!track.valid()) return;
+    if (!track.valid() || d->restoring) return;
     Page page(track);
     if (!d->load(page)) return;
     auto *dialog = new QDialog;
+    ++d->editors;
+    connect(dialog, &QObject::destroyed, d, [this] { --d->editors; });
     dialog->setWindowTitle("Edit music information");
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     auto *layout = new QVBoxLayout(dialog);
@@ -798,6 +852,7 @@ void Encyclopedia::edit(const Track &track) {
         QLineEdit *input;
         QPlainTextEdit *paragraph;
         QCheckBox *keep;
+        QJsonValue initialEdit;
     };
     QList<Row> rows;
     auto addRow = [&](const QString &field, const QString &label) {
@@ -824,7 +879,7 @@ void Encyclopedia::edit(const Track &track) {
         }
         line->addWidget(keep);
         form->addRow(label, line);
-        rows.append(Row{field, input, paragraph, keep});
+        rows.append(Row{field, input, paragraph, keep, entry.edits.value(field)});
     };
     addRow("genre", "Recording genre");
     addRow("year", "First release year");
@@ -849,11 +904,18 @@ void Encyclopedia::edit(const Track &track) {
         }
         for (const auto &row : rows) {
             auto &edits = changed.owner(row.field).edits;
+            auto value = (row.input ? row.input->text() : row.paragraph->toPlainText()).trimmed();
+            const auto desired = row.keep->isChecked() ? QJsonValue(value) : QJsonValue(QJsonValue::Undefined);
+            if (desired == row.initialEdit || desired == edits.value(row.field)) continue;
+            if (edits.value(row.field) != row.initialEdit) {
+                feedback->setText("The same field changed while this window was open. Copy your edit, close the "
+                                  "window and open Edit music information again to review the saved value.");
+                return;
+            }
             if (!row.keep->isChecked()) {
                 edits.remove(row.field);
                 continue;
             }
-            auto value = (row.input ? row.input->text() : row.paragraph->toPlainText()).trimmed();
             if ((row.field == "year" || row.field == "albumYear" || row.field == "formed") &&
                 !value.isEmpty() && (value.size() != 4 || dateYear(value).isEmpty())) {
                 feedback->setText("Enter a four-digit year or leave the field blank.");
@@ -871,7 +933,7 @@ void Encyclopedia::edit(const Track &track) {
             edits.insert(row.field, value);
         }
         if (!d->save(changed)) {
-            feedback->setText("The app could not save your changes. Check the disk and restart the app.");
+            feedback->setText("Your changes could not be saved. Check Messages and try again.");
             return;
         }
         emit updated(track, changed.info());

@@ -4,8 +4,8 @@ set -euo pipefail
 test "$GITHUB_REPOSITORY" = AlfredoLlaquet/prettypresenterapp
 test "$GITHUB_EVENT_NAME" = workflow_dispatch
 test "$GITHUB_REF" = refs/heads/development
-test "$TAG" = v0.1.1
-version=0.1.1
+test "$TAG" = v0.2.0
+version=0.2.0
 repo="repos/$GITHUB_REPOSITORY"
 [[ "$EARLIER_RUNS" =~ ^[0-9\ ]*$ ]]
 mkdir dist

@@ -4,7 +4,7 @@ Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**.
 
 You know that song. You heard it last summer. Or was it the summer before? Pretty Presenter™ can tell you when you played it, who recorded it and what else you listened to that day.
 
-Keep playing music in your usual application. A small panel on your desktop follows the song. You can make the panel as discreet as a single line above the taskbar or give it room for a record cover and a short history of the band. Your listening history and music encyclopedia live on your computer.
+Keep playing music in your usual application. A small panel on your desktop follows the song. You can make the panel as discreet as a single line above the taskbar or give it room for a record cover and a short history of the band. Your listening history and music encyclopedia work offline. To use them on several computers, connect Pretty Presenter to Google Drive or Proton Drive. Each computer keeps its own panel layout.
 
 [![The wide banner with the DJ, song title, artist, album and playback controls](docs/banner.png)](docs/banner.png)
 
@@ -44,6 +44,14 @@ The illustrations use a fictional recording. When a player supplies a cover, it 
     - [Limit requests and check progress](#limit-requests-and-check-progress)
   - [Correct an entry](#correct-an-entry)
   - [Matching and recovery](#matching-and-recovery)
+- [Cloud Storage](#cloud-storage)
+  - [Where to put the connection files](#where-to-put-the-connection-files)
+  - [Set up Google Drive](#set-up-google-drive)
+  - [Set up Proton Drive](#set-up-proton-drive)
+  - [Connect your computers](#connect-your-computers)
+  - [Resolve different edits](#resolve-different-edits)
+  - [Check progress and recover from interruptions](#check-progress-and-recover-from-interruptions)
+  - [Disconnect or change drives](#disconnect-or-change-drives)
 - [Optional extension for YouTube Music](#optional-extension-for-youtube-music)
   - [Locate the extension and the helper](#locate-the-extension-and-the-helper)
   - [Prepare the extension on Linux](#prepare-the-extension-on-linux)
@@ -66,18 +74,18 @@ The illustrations use a fictional recording. When a player supplies a cover, it 
 
 ## Install
 
-Choose one download for **Pretty Presenter™ 0.1.1**. The first column takes you to the instructions for that system. The [release page](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/tag/v0.1.1) lists all the downloads. The [checksum list](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/SHA256SUMS) lets you [check your download](#verify-a-download).
+Choose one download for **Pretty Presenter™ 0.2.0**. The first column takes you to the instructions for that system. The [release page](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/tag/v0.2.0) lists all the downloads. The [checksum list](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/SHA256SUMS) lets you [check your download](#verify-a-download).
 
 | System | Compatibility | Download |
 | --- | --- | --- |
-| [FreeBSD 14](#install-on-freebsd) | 14.4 and later in the 14.x series, amd64 | [prettypresenter-0.1.1-FreeBSD-14-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1-FreeBSD-14-amd64.pkg) (697 kB) |
-| [FreeBSD 15](#install-on-freebsd) | 15.1 and later in the 15.x series, amd64 | [prettypresenter-0.1.1-FreeBSD-15-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1-FreeBSD-15-amd64.pkg) (696 kB) |
-| [OpenBSD](#install-on-openbsd) | 8.0, amd64 | [prettypresenter-0.1.1.tgz](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1.tgz) (1.54 MB) |
-| [Linux](#install-on-linux) | x86_64 with Flatpak and the KDE 6.11 runtime | [PrettyPresenter-0.1.1-Linux-x86_64.flatpak](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-Linux-x86_64.flatpak) (797 kB) |
-| [macOS](#install-on-macos) | 14.4 or later, Apple silicon or Intel | [PrettyPresenter-0.1.1-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-macOS-Universal.dmg) (31.56 MB) |
-| [Windows](#install-on-windows) | Windows 10 version 1903 or later and Windows 11, x64 | [PrettyPresenter-0.1.1-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-0.1.1-Windows-x64-Setup.exe) (20.18 MB) |
+| [FreeBSD 14](#install-on-freebsd) | 14.4 and later in the 14.x series, amd64 | [prettypresenter-0.2.0-FreeBSD-14-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0-FreeBSD-14-amd64.pkg) |
+| [FreeBSD 15](#install-on-freebsd) | 15.1 and later in the 15.x series, amd64 | [prettypresenter-0.2.0-FreeBSD-15-amd64.pkg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0-FreeBSD-15-amd64.pkg) |
+| [OpenBSD](#install-on-openbsd) | 8.0, amd64 | [prettypresenter-0.2.0.tgz](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0.tgz) |
+| [Linux](#install-on-linux) | x86_64 with Flatpak and the KDE 6.11 runtime | [PrettyPresenter-0.2.0-Linux-x86_64.flatpak](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-Linux-x86_64.flatpak) |
+| [macOS](#install-on-macos) | 14.4 or later, Apple silicon or Intel | [PrettyPresenter-0.2.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-macOS-Universal.dmg) |
+| [Windows](#install-on-windows) | Windows 10 version 1903 or later and Windows 11, x64 | [PrettyPresenter-0.2.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-0.2.0-Windows-x64-Setup.exe) |
 
-The abbreviations **amd64**, **x86_64** and **x64** all mean 64-bit Intel or AMD processors. To compile the app yourself, download the [source archive](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1.tar.xz) and follow [Build from source](#build-from-source).
+The abbreviations **amd64**, **x86_64** and **x64** all mean 64-bit Intel or AMD processors. To compile the app yourself, download the [source archive](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0.tar.xz) and follow [Build from source](#build-from-source).
 
 After installation, open the panel menu and choose **Settings → General** to check the version. **Pretty Presenter Help** opens this illustrated guide offline.
 
@@ -90,13 +98,13 @@ Open the download folder in a terminal. As root, run only the command for your s
 **FreeBSD 14.x**
 
 ```sh
-pkg install ./prettypresenter-0.1.1-FreeBSD-14-amd64.pkg
+pkg install ./prettypresenter-0.2.0-FreeBSD-14-amd64.pkg
 ```
 
 **FreeBSD 15.x**
 
 ```sh
-pkg install ./prettypresenter-0.1.1-FreeBSD-15-amd64.pkg
+pkg install ./prettypresenter-0.2.0-FreeBSD-15-amd64.pkg
 ```
 
 Return to your regular account. Choose **Pretty Presenter** from the applications menu or run `prettypresenter` in a terminal on your desktop.
@@ -108,7 +116,7 @@ The download is a binary package built with the OpenBSD ports system. You can in
 Open a terminal in that folder and run the command as root.
 
 ```sh
-env TRUSTED_PKG_PATH="$PWD" PKG_PATH=installpath pkg_add "$PWD/prettypresenter-0.1.1.tgz"
+env TRUSTED_PKG_PATH="$PWD" PKG_PATH=installpath pkg_add "$PWD/prettypresenter-0.2.0.tgz"
 ```
 
 Return to your regular account and run `prettypresenter` in a terminal on your graphical desktop.
@@ -119,7 +127,7 @@ Install [Flatpak](https://flatpak.org/setup/) using your distribution’s softwa
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user --bundle ./PrettyPresenter-0.1.1-Linux-x86_64.flatpak
+flatpak install --user --bundle ./PrettyPresenter-0.2.0-Linux-x86_64.flatpak
 ```
 
 Flatpak installs the application from the download and gets the shared KDE libraries from Flathub if necessary. You can use any desktop. Choose **Pretty Presenter** from the applications menu or run `flatpak run org.thecrumbs.PrettyPresenter`.
@@ -134,11 +142,11 @@ The app has an ad hoc signature. Apple has not notarized it. If macOS cannot ver
 
 ### Install on Windows
 
-Double-click the downloaded `PrettyPresenter-0.1.1-Windows-x64-Setup.exe` installer in File Explorer. If Windows reports an unknown publisher, check the download before continuing. Setup installs Pretty Presenter for your account. Choose whether to add a desktop shortcut. Open **Pretty Presenter** from **Start** when Setup finishes.
+Double-click the downloaded `PrettyPresenter-0.2.0-Windows-x64-Setup.exe` installer in File Explorer. If Windows reports an unknown publisher, check the download before continuing. Setup installs Pretty Presenter for your account. Choose whether to add a desktop shortcut. Open **Pretty Presenter** from **Start** when Setup finishes.
 
 ## Update
 
-For future releases, quit Pretty Presenter, [back up your data](#look-after-your-data) and download the newer package for your system from [GitHub Releases](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/latest). Check the package against the checksum list from that release. Keep your current installation in place. Afterward, check the new version in **Settings → General**.
+Quit Pretty Presenter, [back up your data](#look-after-your-data) and download the newer package for your system from [GitHub Releases](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/latest). Check the package against the checksum list from that release. Keep your current installation in place. Afterward, check the new version in **Settings → General**.
 
 ### Update on FreeBSD
 
@@ -166,7 +174,7 @@ Run the new installer from the same Windows account. Keep the existing installat
 
 ## Uninstall
 
-Quit Pretty Presenter. If you use the optional extension, [remove the browser connection](#remove-the-browser-connection) first. Keep a [backup](#look-after-your-data) of any listening history or encyclopedia entries you want to retain.
+If you use cloud storage, [disconnect the drive](#disconnect-or-change-drives) first. Uninstalling Pretty Presenter leaves the cloud folder in place. Quit Pretty Presenter. If you use the optional extension, [remove the browser connection](#remove-the-browser-connection) first. Keep a [backup](#look-after-your-data) of any listening history or encyclopedia entries you want to retain.
 
 - **FreeBSD** — Run `pkg delete prettypresenter` as root.
 - **OpenBSD** — Run `pkg_delete prettypresenter` as root.
@@ -256,7 +264,7 @@ The app matches recordings by the artist, title and album the player supplies. T
 
 The app can recognize a repeat when the player reports the position advancing from the end of the song to the beginning. A player that omits its position can make repeated plays look like one long listen. The app can only count music it observes while running.
 
-The listening history stays in the local SQLite database. The app saves the start of a listen immediately and updates the elapsed time about every five seconds, when playback pauses, when the track changes and on a normal exit. If the computer loses power, the most recent few seconds can be missing. If the database is temporarily busy, the app keeps pending play records in memory and retries while running.
+Pretty Presenter saves listening history in a local SQLite database even when you [connect a cloud drive](#cloud-storage). The app saves the start of a listen immediately and updates the elapsed time about every five seconds, when playback pauses, when the track changes and on a normal exit. If the computer loses power, the most recent few seconds can be missing. If the database is temporarily busy, the app keeps pending play records in memory and retries while running.
 
 ## Music encyclopedia
 
@@ -308,6 +316,80 @@ The app matches the artist, album and title after trimming surrounding whitespac
 Successful lookups survive a restart. If MusicBrainz has no matching recording, the next automatic search for it can run after a week. After a connection failure, the app can check again on a later play after ten minutes. Manual refresh bypasses these waiting periods.
 
 Before sending an AI request, the app saves the attempt and the requested entries in the same SQLite transaction. If a reply never arrives, the app keeps the previous values and avoids automatically paying for a second attempt. Use the refresh command to retry. If the provider rejects the key, model or request rate, check the activity log, correct the settings or wait for the provider’s quota to reset, then save the settings to resume.
+
+## Cloud Storage
+
+**This computer only** is the default. To share music data, open **Settings → Cloud Storage** on each computer. Choose one drive for all of them. Google Drive works on all five systems. Proton Drive is available on FreeBSD, Linux, macOS and Windows.
+
+The drive holds a copy of the listening history and music encyclopedia, including listening times, player names, facts, notes, image addresses and your corrections. Each computer keeps its own layouts, colors, fonts, panel position, playback preferences, play threshold, lookup settings, daily request count, passwords, API keys and artwork cache. Pretty Presenter never uploads the audio. The same listening history can produce different play counts if you set different thresholds.
+
+Keep the cloud folder private. Anyone who can read the stored databases can learn what you listened to and when. Pretty Presenter relies on the protection your drive provides. Keep a separate [backup](#look-after-your-data) before a major change.
+
+### Where to put the connection files
+
+Create the tools folder for your system if necessary. Only your account should be able to change its contents. On BSD, Linux and macOS, `~` means your home folder. On Windows, paste the path into the address bar in File Explorer.
+
+| System | Tools folder |
+| --- | --- |
+| FreeBSD, OpenBSD or Linux installed from source | `~/.local/share/prettypresenter/tools` |
+| Linux Flatpak | `~/.var/app/org.thecrumbs.PrettyPresenter/data/prettypresenter/tools` |
+| macOS | `~/Library/Application Support/prettypresenter/tools` |
+| Windows | `%LOCALAPPDATA%\prettypresenter\tools` |
+
+If you set `XDG_DATA_HOME` on BSD or Linux outside Flatpak, use `$XDG_DATA_HOME/prettypresenter/tools`.
+
+### Set up Google Drive
+
+Create one Google desktop client for Pretty Presenter. The client identifies the application to Google. Each computer uses the same client and signs in separately. Pretty Presenter asks for [permission to work with files it creates or that you make available to the app](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Let Pretty Presenter create its own folder. A folder you created yourself in the Drive website may be invisible to the app.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project for Pretty Presenter. Under **APIs & Services → Library**, find **Google Drive API** and click **Enable**.
+2. Open **Google Auth Platform → Branding**. If Google displays **Get started**, click it, enter an application name and supply your email address. For a personal account choose **External**. Under **Audience**, add your Google account to **Test users** while the project is in **Testing**.
+3. Under **Data Access**, add the scope `https://www.googleapis.com/auth/drive.file` and save. This is the permission Google shows when you connect.
+4. Under **Clients**, click **Create client**, select **Desktop app**, give the client a name and click **Create**. Download the JSON file. Rename the download `google-client.json` and put a copy in the [tools folder](#where-to-put-the-connection-files) on each computer. Keep that file private and leave it in place.
+5. [Connect your computers](#connect-your-computers). In the browser, check the project name and the account before granting access. For an external project in **Testing**, [Google’s permission to renew the sign-in expires after seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Use **Connect…** to sign in again when prompted.
+
+### Set up Proton Drive
+
+Download [Proton Drive CLI](https://proton.me/download/drive/cli/index.html) for your operating system and processor. Pretty Presenter uses the commands and file information provided by version 0.9.0. Put the program in the [tools folder](#where-to-put-the-connection-files). Its name is `proton-drive.exe` on Windows and `proton-drive` elsewhere. On FreeBSD, macOS and Linux, open a terminal in that folder and run `chmod u+x proton-drive`.
+
+Outside Flatpak, Pretty Presenter also looks in the program search path and, on Unix systems, in `/usr/local/bin` and `/opt/homebrew/bin`. For Flatpak put the Linux program in the tools folder inside the sandbox.
+
+Unlock the password store that Proton uses to remember your sign-in. [Proton’s setup guide](https://developer.proton.me/drive-cli/guides/get-started) covers macOS Keychain, Windows Credential Manager and Linux keyrings. On Linux and FreeBSD, the desktop needs an unlocked password store that provides the Secret Service interface. On FreeBSD, install `libsecret` and a compatible keyring. For example, as root run `pkg install libsecret gnome-keyring`, then sign in to the desktop and unlock the keyring.
+
+[Connect your computers](#connect-your-computers). Pretty Presenter uses the account already signed in through Proton Drive CLI. If the program needs a new sign-in, follow the instructions in your browser.
+
+### Connect your computers
+
+1. Start on the computer with the history you want to share. In **Settings → Cloud Storage**, choose your **Storage provider**. Leave **Cloud folder** set to **Pretty Presenter** or enter a folder name such as `Music/Pretty Presenter`. The path starts in **My Drive** on Google or **My files** on Proton.
+2. Click **Connect…** and complete any sign-in. If the folder is missing, check the account and name before clicking **Create folder**. Wait for the first successful synchronization.
+3. On the next computer, choose the same service, account and folder. If the app offers to create the folder again, click **Cancel** and check those three choices. For Google, also check that both computers use the same `google-client.json`.
+4. An empty computer receives the music from the drive. An empty folder receives a copy from the computer. When both already have music, choose how to proceed.
+
+| Choice | What happens |
+| --- | --- |
+| **Merge both databases** | Keeps the listens from both computers and combines the encyclopedia entries. Use this for independently collected histories. |
+| **Use the database on this computer** | Click **Replace the cloud database** to start a new cloud copy. Other computers stop synchronizing until you reconnect them. |
+| **Use the database on the cloud drive** | Close any music information editors. Click **Replace this computer’s database** to replace the local history and encyclopedia with the drive’s copy. |
+
+Before a merge or replacement, the app saves a backup of the data about to change in the `backups` folder beside `music.sqlite`. The activity log gives the path. Close the other copies of Pretty Presenter before deliberately replacing the cloud database so they cannot submit a last-minute change to the earlier copy.
+
+**If you copied the same history to two computers before upgrading to 0.2.0**, connect the first computer, then use the database on the cloud drive on the second computer if its history is identical. Older copies lack shared identifiers for individual listens. Merging them can count the same listens twice. If either computer has unique listens, back up both copies before deciding which records to keep.
+
+### Resolve different edits
+
+When you edit different fields on two computers, Pretty Presenter keeps both changes. If you make different corrections to the same field before the computers synchronize, open **Review conflicting edits** in **Cloud Storage**. Select the field, select a version and click **Keep selected version**. The next synchronization shares your decision. Keeping a blank field prevents a lookup from filling it. Clearing **Keep** lets the automatic value appear again. You can close the review window and decide later.
+
+### Check progress and recover from interruptions
+
+By default, the app synchronizes at startup, every five minutes and when you quit. Set **Synchronize every** to a value from 1 to 1,440 minutes. You can turn the startup and exit attempts off separately. The app allows about five seconds for a final transfer before asking it to stop. Before switching computers, click **Synchronize Now** and check the last successful synchronization and pending changes.
+
+You can keep listening without a connection. After a temporary failure the app normally retries in one minute. It remembers completed downloads and checks for an upload whose confirmation never arrived. If a sign-in expires, the account changes or the original folder disappears, automatic transfers stop. Check the activity log and click **Connect…** when the account and folder are ready.
+
+**Pause automatic synchronization** leaves **Synchronize Now** available. **Cancel** stops the current attempt or dismisses a pending choice. Changes already saved remain in place. Clear **Auto-scroll** to read earlier messages while a transfer continues. **Copy activity log** copies the displayed log, which holds up to 500 lines. Check for private details, including backup paths, before sharing the log.
+
+### Disconnect or change drives
+
+Click **Disconnect** to stop sharing changes. Both copies remain available. To switch services, finish synchronizing first, disconnect, then connect to the new drive on each computer. Disconnecting leaves the provider’s sign-in available. On a computer you are retiring, revoke the Google application’s access in your Google account or sign out of Proton Drive CLI. Signing out of that program affects other applications using its session.
 
 ## Optional extension for YouTube Music
 
@@ -373,7 +455,9 @@ If a browser cannot start the helper, check the browser’s extension errors and
 
 ## Look after your data
 
-**Settings → General** shows the location of `music.sqlite`. Quit the app before copying that database and any adjacent files with the same name and a suffix. Keep the backup private. It contains the times you listened to each recording and the notes you saved. To restore it, quit the app, save the current database folder separately and put the backup back in its original location.
+**Settings → General** shows the location of `music.sqlite`. If you use cloud storage, disconnect before restoring a backup. Quit the app before copying that database and any adjacent files with the same name and a suffix. Keep the backup private. It contains the times you listened to each recording and the notes you saved. To restore it, quit the app, save the current database folder separately and put the backup back in its original location.
+
+To restore an automatic backup, move the current `music.sqlite` and any accompanying `music.sqlite-wal` and `music.sqlite-shm` files to a separate safe folder while the app is closed. Copy the chosen backup to the original database folder and name the copy `music.sqlite`. A `computer-` backup preserves the local database. A `drive-` backup contains the music assembled from the drive before replacement. Reopen Pretty Presenter and check your history before connecting again. Leave the individual transfer files in the cloud folder alone.
 
 The app can download covers from addresses supplied by the player. To prevent those requests, clear **Allow the panel to download cover images over HTTPS** in General. You can still see locally supplied covers. The app does not record audio.
 
@@ -385,7 +469,7 @@ Alfredo Llaquet-Alsina is a BSD enthusiast and a writer. His literary work is fr
 
 ### Verify a download
 
-Download [SHA256SUMS](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/SHA256SUMS) from the same release as your installer. Open a terminal in the download folder. Replace `FILENAME` with the name of the download. Compare the 64 hexadecimal digits from your command with the digits beside that name in `SHA256SUMS`. If they differ, discard the download.
+Download [SHA256SUMS](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/SHA256SUMS) from the same release as your installer. Open a terminal in the download folder. Replace `FILENAME` with the name of the download. Compare the 64 hexadecimal digits from your command with the digits beside that name in `SHA256SUMS`. If they differ, discard the download.
 
 | System | Command |
 | --- | --- |
@@ -394,7 +478,7 @@ Download [SHA256SUMS](https://github.com/AlfredoLlaquet/prettypresenterapp/relea
 | macOS | `shasum -a 256 FILENAME` |
 | Windows PowerShell | `Get-FileHash -Algorithm SHA256 FILENAME` |
 
-GitHub signs a [build record](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/PrettyPresenter-build.sigstore.json) for the packages, source archive and checksum list. With the GitHub command line program installed, you can verify your download against that record. Save the record in the download folder and run the following command there.
+GitHub signs a [build record](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/PrettyPresenter-build.sigstore.json) for the packages, source archive and checksum list. With the GitHub command line program installed, you can verify your download against that record. Save the record in the download folder and run the following command there.
 
 ```sh
 gh attestation verify FILENAME --repo AlfredoLlaquet/prettypresenterapp --bundle PrettyPresenter-build.sigstore.json
@@ -402,7 +486,7 @@ gh attestation verify FILENAME --repo AlfredoLlaquet/prettypresenterapp --bundle
 
 ### Build from source
 
-Extract the [source archive](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.1.1/prettypresenter-0.1.1.tar.xz) or check out the [tagged source](https://github.com/AlfredoLlaquet/prettypresenterapp/tree/v0.1.1). Use a C++17 compiler, CMake 3.18 or newer, Qt 6.4 or newer with Widgets, Network, SQL and its SQLite driver. The Windows media connection also requires C++20. The BSD and Linux builds use Qt D-Bus.
+Extract the [source archive](https://github.com/AlfredoLlaquet/prettypresenterapp/releases/download/v0.2.0/prettypresenter-0.2.0.tar.xz) or check out the [tagged source](https://github.com/AlfredoLlaquet/prettypresenterapp/tree/v0.2.0). Use a C++17 compiler, CMake 3.18 or newer, Qt 6.4 or newer with Widgets, Network, SQL and its SQLite driver. The Windows media connection also requires C++20. The BSD and Linux builds use Qt D-Bus.
 
 #### FreeBSD, OpenBSD and Linux
 
@@ -458,27 +542,35 @@ Keep the helper somewhere permanent. The browser will use the full path of the c
 
 ### How the parts work together
 
-[Players](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/players.cpp) selects a stream and supplies its playback state. [The application](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/main.cpp) updates [the panel](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/panel.cpp) and [listening history](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/history.cpp) independently of online requests. [The encyclopedia](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/encyclopedia.cpp) keeps separate facts and protected edits in SQLite. A network reply for an earlier track goes into the database without replacing the current song on screen.
+[Players](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/players.cpp) selects a stream and supplies its playback state. [The application](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/main.cpp) updates [the panel](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/panel.cpp) and [listening history](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/history.cpp) independently of online requests. [The encyclopedia](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/encyclopedia.cpp) keeps separate facts and protected edits in SQLite. A network reply for an earlier track goes into the database without replacing the current song on screen.
 
-The [layout editor](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/appearance.cpp) stores each rectangle as a proportion of the area inside the panel margin. Resizing the panel moves the rectangles together. Qt saves layouts and preferences under the account’s **Pretty Apps** settings. The artwork cache uses up to 128 MiB.
+The [layout editor](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/appearance.cpp) stores each rectangle as a proportion of the area inside the panel margin. Resizing the panel moves the rectangles together. Qt saves layouts and preferences under the account’s **Pretty Apps** settings. The artwork cache uses up to 128 MiB.
 
-[The history component](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/history.cpp) keeps the player and start time for each listen in `history_play`, the recording’s credits and searchable details in `history_recording`, and the artist’s country in `history_artist`. Timestamps use milliseconds since January 1, 1970, at midnight UTC. A separate clock measures elapsed time. The app allows a brief interruption in player reports and limits the time it credits after an unusually long gap.
+[The history component](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/history.cpp) keeps the player and start time for each listen in `history_play`, the recording’s credits and searchable details in `history_recording`, and the artist’s country in `history_artist`. Timestamps use milliseconds since January 1, 1970, at midnight UTC. A separate clock measures elapsed time. The app allows a brief interruption in player reports and limits the time it credits after an unusually long gap.
 
-The app shares its SQLite connection with listening history. The `catalog_entries` table keeps downloaded facts and manual edits in separate columns. The `catalog_usage` table counts daily AI requests. The [encyclopedia implementation](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/encyclopedia.cpp) reads the latest edits again before committing a network reply. It spaces MusicBrainz requests at least 1.1 seconds apart and identifies the application in the request header.
+The app shares its SQLite connection with listening history. The `catalog_entries` table keeps downloaded facts and manual edits in separate columns. The `catalog_usage` table counts daily AI requests. The [encyclopedia implementation](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/encyclopedia.cpp) reads the latest edits again before committing a network reply. It spaces MusicBrainz requests at least 1.1 seconds apart and identifies the application in the request header.
+
+[Cloud Storage](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/cloudcontroller.cpp) runs transfers on a worker thread with its own SQLite connection. [The transfer engine](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/cloudsync.cpp) creates independent SQLite files containing the music tables needed for a complete copy or a set of changes. Each filename includes a generation, a random identifier and a SHA-256 checksum. The live database and its journal stay on the computer. Replacing the cloud database starts a new generation. Older generations can remain on the drive.
+
+[The database code](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/musicreplica.cpp) gives each listen a permanent identifier. More time on the same listen updates that record. Two computers can start the same recording at the same instant and still contribute two listens. The app verifies each incoming file and applies the music and the record of received files together in a transaction. It periodically combines changes into a verified complete copy before moving the earlier files it included to the drive’s trash. It leaves concurrent additions alone.
+
+[Google sign-in](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/cloudlogin.cpp) uses a browser, a temporary listener on this computer and a one-time proof key. The local sign-in file is `google-session/desktop.json` beside the `tools` folder. Keep it private. [Google Drive transfers](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/cloudgoogle.cpp) use the Drive API directly. [Proton Drive transfers](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/cloudprovider.cpp) use the installed command-line program. Each connection checks the identity of both the account and the folder before exchanging music.
 
 ### The panel on KDE Plasma
 
-On Plasma 6, Pretty Presenter asks KWin, the KDE window manager, to run a short [script](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/src/plasma.h) over the desktop’s D-Bus connection. It identifies the panel by its title and the application’s process number. The Flatpak uses its desktop identifier instead of the process number. The script hides the taskbar button and applies **Always on top**. The app unloads the script and removes the temporary copy. Your saved KDE window rules stay as you left them.
+On Plasma 6, Pretty Presenter asks KWin, the KDE window manager, to run a short [script](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/src/plasma.h) over the desktop’s D-Bus connection. It identifies the panel by its title and the application’s process number. The Flatpak uses its desktop identifier instead of the process number. The script hides the taskbar button and applies **Always on top**. The app unloads the script and removes the temporary copy. Your saved KDE window rules stay as you left them.
 
 When the script cannot run, Qt requests the normal tool window settings. The desktop may keep a taskbar button or choose the stacking order.
 
 ### Tests and releases
 
-The [panel test](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/tests/panel_test.cpp) renders the four layouts and checks the panel’s behavior when you close it.
+The [panel test](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/tests/panel_test.cpp) renders the four layouts and checks the panel’s behavior when you close it.
 
-[The history test](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/tests/history_test.cpp) uses a temporary database and a simulated clock. It exercises pauses, seeks, repeats, late album credits, changes to the threshold, reopening the database, and the search and navigation controls in the history window. Its CTest name is `history`.
+[The history test](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/tests/history_test.cpp) uses a temporary database and a simulated clock. It exercises pauses, seeks, repeats, late album credits, changes to the threshold, reopening the database, and the search and navigation controls in the history window. Its CTest name is `history`.
 
-The [encyclopedia test](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/tests/encyclopedia_test.cpp) uses a temporary database and simulated replies for all five services, including the local server. It exercises matching, credential handling, protected corrections, usage limits and recovery across restarts. It makes no requests to external services.
+The [encyclopedia test](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/tests/encyclopedia_test.cpp) uses a temporary database and simulated replies for all five services, including the local server. It exercises matching, credential handling, protected corrections, usage limits and recovery across restarts. It makes no requests to external services.
+
+The four cloud tests run without a personal account. `cloudprovider` simulates Google replies and, on supported Unix systems, Proton commands. `musicreplica` checks how records, corrections and competing changes combine. `cloudsync` simulates several computers using a drive, including interruption, restart, backup and replacement. `cloudcontroller` exercises the settings, automatic transfers, cancellation and conflict review.
 
 ### Testing the connections
 
@@ -494,7 +586,7 @@ On macOS and Windows, omit `dbus-run-session --` and use the paths to the two ex
 
 #### How we check the downloads
 
-The [release workflow](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/.github/workflows/release.yml) builds the packages and checks the installed programs on separate machines. The FreeBSD jobs build with the Quarterly package catalog and install the same download with Quarterly and Latest. OpenBSD builds a native package from a local port. The Linux tests check that a player and a browser helper can communicate with the Flatpak. The Mac jobs install the same image on Intel and Apple silicon. The Windows test installs the application for one account and removes it afterward.
+The [release workflow](https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/.github/workflows/release.yml) builds the packages and checks the installed programs on separate machines. The FreeBSD jobs build with the Quarterly package catalog and install the same download with Quarterly and Latest. OpenBSD builds a native package from a local port. The Linux tests check that a player and a browser helper can communicate with the Flatpak. The Mac jobs install the same image on Intel and Apple silicon. The Windows test installs the application for one account and removes it afterward.
 
 The `--smoke-test` option opens a temporary database, renders the panel and Settings, checks the menus and reads the illustrated guide. The release job compares each download with its SHA-256 checksum and verifies GitHub’s signed build record.
 

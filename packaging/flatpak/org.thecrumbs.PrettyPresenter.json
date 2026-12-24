@@ -16,6 +16,7 @@
     "--device=dri",
     "--talk-name=org.mpris.MediaPlayer2.*",
     "--talk-name=org.kde.KWin",
+    "--talk-name=org.freedesktop.secrets",
     "--talk-name=org.kde.StatusNotifierWatcher",
     "--filesystem=xdg-music:ro",
     "--filesystem=xdg-cache/media-art:ro",

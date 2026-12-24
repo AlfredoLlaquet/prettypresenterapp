@@ -1,4 +1,5 @@
 #include "history.h"
+#include "musicreplica.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -83,6 +84,8 @@ int main(int argc, char **argv)
             ++failures;
         });
         CHECK(history.open(path));
+        QString error;
+        CHECK(MusicReplica::initialize(QSqlDatabase::database(), error));
         HistoryTestClock clock(history);
         auto first = song("It’s a song");
         first.playing = false;
@@ -176,9 +179,21 @@ int main(int argc, char **argv)
         CHECK(scalar("SELECT COUNT(*) FROM history_play") == 6);
         CHECK(scalar("SELECT heard_ms FROM history_play ORDER BY id DESC LIMIT 1") == 1000);
         CHECK(history.stats(song("It’s a song")).plays == 2);
+        QString error;
+        CHECK(MusicReplica::initialize(QSqlDatabase::database(), error));
         HistoryTestClock clock(history);
+        // The second session begins after the first session's long pause.
+        clock.now = 180000;
         for (int i = 0; i < 101; ++i)
             clock.send(song(QStringLiteral("Track %1").arg(i), "Guest artist"));
+        // A later import contains an earlier listen. An insertion order sort
+        // puts this song first and loses the correct boundary between pages.
+        CHECK(history.finishListening(true));
+        clock.now = 0;
+        clock.send(song("Imported earlier"));
+        CHECK(scalar("SELECT COUNT(*) FROM history_play") == 107);
+        history.refreshMusic(true);
+        CHECK(scalar("SELECT COUNT(*) FROM music_listens") == 108);
         history.showWindow();
         QDialog *window = nullptr;
         for (auto *widget : QApplication::topLevelWidgets())
@@ -198,7 +213,7 @@ int main(int argc, char **argv)
         CHECK(table && search && kind && button("Older") && button("Newer"));
         CHECK(table->rowCount() == 100 && table->item(0, 1)->text() == "Track 100");
         button("Older")->click();
-        CHECK(table->rowCount() == 7 && !button("Older")->isEnabled());
+        CHECK(table->rowCount() == 8 && table->item(0, 1)->text() == "Track 0" && !button("Older")->isEnabled());
         button("Newer")->click();
         CHECK(table->rowCount() == 100);
         search->setText(QStringLiteral("ESPAN\u0303A 1967 MÁS MÚSIC"));

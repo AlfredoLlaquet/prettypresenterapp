@@ -2,6 +2,20 @@ In this file, the agents must maintain the change history, record the decisions 
 
 # Maintaining Pretty Presenter™
 
+## Version 0.2.0
+
+**Cloud Storage** can keep the music database synchronized through Google Drive or Proton Drive. The default is local storage. All five systems support Google Drive. The Proton option requires Proton Drive CLI and is unavailable on OpenBSD. Keep this implementation in Pretty Presenter. It has no build dependency on another application. Each computer keeps its own layout, other preferences, connection files, usage counters and cached pictures.
+
+The app keeps the live database on local storage. An interruption can leave changes waiting for the next transfer. The app associates each listen with one permanent identifier, including when it upgrades an older database. Independent copies of a history made before the upgrade get different identifiers. Keep the warning and recovery instructions in the README and offline Help. Merge corrections by field, preserve both conflicting choices until someone resolves them and distinguish a deliberately blank field from a request to resume automatic lookups.
+
+Preserve the checks on the account, folder, generation, file revisions, checksums and transfer schema. Use the same Google desktop client on each participating computer and keep the permission limited to `drive.file`. Never transfer the live database, a journal, an API key, a sign-in or a local setting. Keep destructive decisions explicit and back up the affected music first. Retire only revisions included in a verified complete copy. Keep automatic retries independent of the interface. An expired sign-in requires an explicit connection.
+
+### Verification in progress
+
+The Debian 13 QEMU desktop passed the application startup and offline guide checks, listening history and encyclopedia regressions, simulated provider transfers, database merging, conflict resolution through Settings, cancellation and synchronization across simulated computers. Checks included a lost reply, a corrupt transfer, separate listens at the same instant, both replacement choices and concurrent edits. The desktop also displayed the local default in Cloud Storage and the instructions for a missing Google client file. No personal cloud account was used.
+
+The six distribution builds, installation checks, immutable release and public branch update are pending. Record the release run here when it starts. Check all published files before adding their measured sizes to the download table and advancing the public branch.
+
 ## Version 0.1.1
 
 Pretty Presenter includes a floating panel, connections to desktop players, an optional YouTube Music extension, local listening history and a music encyclopedia. The desktop application, helper, browser registration, data locations, shortcuts and release packages use the Pretty Presenter name. The README supplies the complete illustrated guide both on GitHub and in **Pretty Presenter Help**. The Linux Flatpak uses shared application sockets for the browser connection and for recovering a hidden window.
@@ -54,10 +68,17 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 | `src/players.h`, `src/players.cpp` | Listen for player reports and route controls to the selected source. |
 | `src/history.h`, `src/history.cpp` | Time and save listens, compute totals and search the history. |
 | `src/encyclopedia.h`, `src/encyclopedia.cpp` | Look up and edit music information, manage request limits and store facts. |
+| `src/cloudcontroller.h`, `src/cloudcontroller.cpp` | Connect the Cloud Storage settings to the background worker, schedule transfers, show progress and review competing edits. |
+| `src/cloudprovider.h`, `src/cloudprovider.cpp` | Verify the account and folder, find the Proton Drive program and transfer files through the selected service. |
+| `src/cloudlogin.cpp`, `src/cloudgoogle.cpp` | Sign in to Google in a browser, renew the local session and send file requests to Google Drive. |
+| `src/cloudsync.h`, `src/cloudsync.cpp` | Back up and combine music, track verified transfers, resume after interruptions and consolidate older changes. |
+| `src/musicreplica.h`, `src/musicreplica.cpp` | Track local changes in SQLite, validate incoming music, combine listening records and reconcile encyclopedia corrections. |
 | `docs/banner.png`, `docs/details.png`, `docs/square.png` | Panel test captures using a fictional recording. |
 | `extension/CMakeLists.txt`, `extension/prettypresenterbridge.pro`, `extension/channel.h`, `extension/host.cpp` | Build and register the browser helper and connect to the desktop process. |
 | `extension/addon/manifest.json`, `extension/addon/song.js`, `extension/addon/connection.js`, `extension/test.mjs` | Declare browser permissions, read the current YouTube Music song, relay messages and test the extension. |
 | `tests/players_test.cpp`, `tests/history_test.cpp`, `tests/encyclopedia_test.cpp`, `tests/panel_test.cpp` | Simulate playback changes, exercise a temporary database and history window, simulate provider replies and render the panel. |
+| `tests/cloudcontroller_test.cpp`, `tests/cloudprovider_test.cpp` | Exercise the settings and scheduling with a simulated worker, Google replies and a simulated Proton helper on supported Unix systems. |
+| `tests/cloudsync_test.cpp`, `tests/musicreplica_test.cpp` | Exercise interruption, restart, backup and replacement across computers, database migration, protected edits, conflicts and rollback. |
 | `packaging/Info.plist.in`, `packaging/presenter.rc`, `packaging/prettypresenter.desktop` | Mac application metadata, Windows icon binding and Unix launcher. |
 | `packaging/unix-release.sh`, `packaging/freebsd/package.py` | Build and test the BSD downloads. Assemble native FreeBSD packages with the installed dependencies. |
 | `packaging/openbsd/source.sh`, `packaging/openbsd/port/Makefile`, `packaging/openbsd/port/pkg/DESCR`, `packaging/openbsd/port/pkg/PLIST` | Produce the source archive, calculate its checksum and build the OpenBSD port with its description and file list. |
@@ -71,7 +92,7 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 
 Use the build and test commands in the README. Set `PRESENTER_SCREENSHOTS` to an existing folder and run `panel_test` to update the illustrations. Run `node extension/test.mjs` after changing the extension. Test browser registration and a round trip through the installed helper. On graphical desktops check player selection, pausing, a song change, the history after a restart and a second launch with the panel hidden. Simulated responses cannot establish access to a provider account or verify a live music service.
 
-Run **Prepare the 0.1.1 downloads** manually on the working branch. Select **all** for a new build or the affected system for an individual check. The **freebsd** option covers both releases. **freebsd-14** and **freebsd-15** each select one. The Mac build runs on Intel. The second Mac checks the same disk image on Apple silicon. If GitHub cancels that job before assigning a machine, retry just the canceled job. If only that check is missing, choose **macos-arm64** and supply the single run number that produced the Intel-tested disk image. The job checks the source revision before reusing that image. Choose a different Apple silicon machine if GitHub reports a shortage.
+Run **Prepare the 0.2.0 downloads** manually on the working branch. Select **all** for a new build or the affected system for an individual check. The **freebsd** option covers both releases. **freebsd-14** and **freebsd-15** each select one. The Mac build runs on Intel. The second Mac checks the same disk image on Apple silicon. If GitHub cancels that job before assigning a machine, retry just the canceled job. If only that check is missing, choose **macos-arm64** and supply the single run number that produced the Intel-tested disk image. The job checks the source revision before reusing that image. Choose a different Apple silicon machine if GitHub reports a shortage.
 
 To reuse successful installation checks, choose **assemble** and enter the earlier run numbers newest first, separated by spaces. The assembler checks the repository, workflow, branch, ancestry, build inputs for each target, artifact names and archive checksums. The source archive also supplies the OpenBSD port. Generate it with `sh packaging/openbsd/source.sh port-source` on a Linux release host.
 

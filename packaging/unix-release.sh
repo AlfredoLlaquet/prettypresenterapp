@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 root=$PWD
-version=0.1.1
+version=0.2.0
 export PATH="/usr/local/bin:/usr/local/sbin:/usr/X11R6/bin:$PATH"
 
 case "$*" in

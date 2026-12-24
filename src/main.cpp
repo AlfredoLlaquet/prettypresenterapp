@@ -1,3 +1,5 @@
+#include "cloudcontroller.h"
+#include "musicreplica.h"
 #include "panel.h"
 #include "guide.h"
 #ifdef Q_OS_LINUX
@@ -106,7 +108,7 @@ public:
         req.setAttribute(QNetworkRequest::CacheLoadControlAttribute,QNetworkRequest::PreferCache);
         req.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
         req.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
-        req.setRawHeader("User-Agent","PrettyPresenter/0.1.1 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
+        req.setRawHeader("User-Agent","PrettyPresenter/0.2.0 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
         req.setTransferTimeout(15000);
         auto *reply = network.get(req);
         inFlight = reply;
@@ -129,6 +131,8 @@ class Presenter : public QObject {
     QSettings settings;
     Panel panel;
     Artwork artwork{panel};
+    CloudController *cloud = nullptr;
+    bool cloudAvailable = false;
     History history;
     Encyclopedia book;
     Players players;
@@ -268,6 +272,10 @@ class Presenter : public QObject {
             text->verticalScrollBar()->setValue(where);
         };
         render(facts);
+        connect(cloud,&CloudController::musicChanged,dialog,[=](bool replaced){
+            if (replaced) dialog->close();
+            else render(book.lookup(track, false));
+        });
         connect(&book,&Encyclopedia::updated,dialog,[=](Track changed,Info i){if(same(track,changed)) render(i);});
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
         auto *edit = buttons->addButton("Edit music information",QDialogButtonBox::ActionRole);
@@ -293,7 +301,7 @@ class Presenter : public QObject {
         refreshSources();
         tabs->setCurrentIndex(index);
         bringForward(preferences);
-        if (index==3) {panel.stalled=false; panel.update(); tray.setToolTip(product);}
+        if (index==4) {panel.stalled=false; panel.update(); tray.setToolTip(product);}
     }
     void buildSettings()
     {
@@ -308,7 +316,7 @@ class Presenter : public QObject {
         auto *avatar = new QLabel;
         avatar->setPixmap(QApplication::windowIcon().pixmap(60,60));
         brand->addWidget(avatar);
-        auto *identity = new QLabel("<b>Pretty Presenter™</b> &nbsp; 0.1.1<br>Created and directed by Alfredo Llaquet-Alsina.<br>Implemented by ChatGPT.");
+        auto *identity = new QLabel("<b>Pretty Presenter™</b> &nbsp; 0.2.0<br>Created and directed by Alfredo Llaquet-Alsina.<br>Implemented by ChatGPT.");
         brand->addWidget(identity);
         brand->addStretch();
         form->addRow(brand);
@@ -369,6 +377,8 @@ class Presenter : public QObject {
         tabs->addTab(appearanceEditor(panel),"Layout");
         tabs->addTab(book.settingsWidget(),"Encyclopedia");
         tabs->setTabEnabled(2,available);
+        tabs->addTab(cloud->settingsWidget(),"Cloud Storage");
+        tabs->setTabEnabled(3,cloudAvailable);
         auto *events = new QWidget;
         auto *log = new QVBoxLayout(events);
         activity->document()->setMaximumBlockCount(400);
@@ -390,7 +400,7 @@ class Presenter : public QObject {
             save();
         });
         connect(tabs,&QTabWidget::currentChanged,this,[this](int i){
-            if (i==3) {panel.stalled=false; panel.update(); tray.setToolTip(product);}
+            if (i==4) {panel.stalled=false; panel.update(); tray.setToolTip(product);}
         });
     }
     void configureMenu()
@@ -432,7 +442,7 @@ class Presenter : public QObject {
         menu.addSeparator();
         action("Settings…",[this]{showSettings();});
         action("Pretty Presenter Help…",[this]{showGuide();});
-        if (panel.stalled) action("Read recent messages…",[this]{showSettings(3);});
+        if (panel.stalled) action("Read recent messages…",[this]{showSettings(4);});
         action("Quit Pretty Presenter",[]{qApp->quit();});
     }
 public:
@@ -455,6 +465,30 @@ public:
         session=history.open(databasePath);
         if (!session) issue("Listening history is unavailable. "+history.lastError());
         available=session && book.initialize();
+        QString reason;
+        cloudAvailable = available && MusicReplica::initialize(QSqlDatabase::database(), reason);
+        if (available && !cloudAvailable) issue("Cloud storage is unavailable. " + reason);
+        cloud = new CloudController(databasePath, this);
+        connect(cloud, &CloudController::message, this, report);
+        connect(cloud, &CloudController::prepareReplacement, this, [this](bool *ready){
+            if (!book.prepareRestore()) {
+                *ready = false;
+                issue("Close Edit music information before replacing this computer’s music database.");
+                return;
+            }
+            history.observe(live);
+            *ready = history.finishListening(true);
+        });
+        connect(cloud, &CloudController::musicChanged, this, [this](bool replaced){
+            book.resumeAfterRestore();
+            history.refreshMusic(replaced);
+            if (replaced) {
+                panel.pinned = false;
+                shown = live;
+            }
+            facts = book.lookup(shown, false);
+            repaintPanel();
+        });
         if (smoke) {
             buildSettings();
             panel.show();
@@ -463,7 +497,7 @@ public:
             tray.setContextMenu(&menu);
             qApp->processEvents();
             PresenterGuide manual;
-            return manual.ready() && available && tabs->count() == 4 && !menu.isEmpty() &&
+            return manual.ready() && cloudAvailable && tabs->count() == 5 && !menu.isEmpty() &&
                    !panel.grab().isNull() && !preferences.grab().isNull() &&
                    !QImage(":/presenter.png").isNull();
         }
@@ -505,7 +539,15 @@ public:
             if (!panel.pinned && shown.valid()) panel.present(shown,facts,history.stats(shown));
         });
         tick.start(1000);
-        connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{save();tray.hide();});
+        connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{
+            tick.stop();
+            save();
+            tray.hide();
+            history.observe(live);
+            history.finishListening();
+            cloud->shutdown();
+        });
+        if (cloudAvailable) cloud->start();
         repaintPanel();
         players.start();
         return session;
@@ -519,7 +561,7 @@ int main(int argc, char **argv)
     app.setQuitOnLastWindowClosed(false);
     app.setOrganizationName("Pretty Apps");
     app.setApplicationName("Pretty Presenter");
-    app.setApplicationVersion("0.1.1");
+    app.setApplicationVersion("0.2.0");
     app.setWindowIcon(QIcon(":/presenter.png"));
     const bool flatpak = qgetenv("FLATPAK_ID") == "org.thecrumbs.PrettyPresenter";
     app.setDesktopFileName(flatpak ? "org.thecrumbs.PrettyPresenter" : "prettypresenter");

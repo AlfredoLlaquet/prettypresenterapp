@@ -20,6 +20,8 @@ public:
     Stats stats(const Track &track);
     void rememberInfo(const Track &track, const Info &info);
     void showWindow();
+    bool finishListening(bool pauseWrites = false);
+    void refreshMusic(bool replaced);
 
 signals:
     void problem(QString message);

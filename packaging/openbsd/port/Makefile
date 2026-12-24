@@ -1,5 +1,5 @@
 COMMENT =	floating music panel and searchable listening history
-V =		0.1.1
+V =		0.2.0
 DISTNAME =	prettypresenter-${V}
 CATEGORIES =	audio
 HOMEPAGE =	https://github.com/AlfredoLlaquet/prettypresenterapp

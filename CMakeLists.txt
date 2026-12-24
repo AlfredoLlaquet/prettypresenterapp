@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(PrettyPresenter VERSION 0.1.1 LANGUAGES CXX)
+project(PrettyPresenter VERSION 0.2.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -12,6 +12,9 @@ if(MSVC)
 endif()
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network Sql)
 add_library(presenter_core STATIC
+    src/cloudprovider.h src/cloudprovider.cpp src/cloudgoogle.cpp src/cloudlogin.cpp
+    src/musicreplica.h src/musicreplica.cpp src/cloudsync.h src/cloudsync.cpp
+    src/cloudcontroller.h src/cloudcontroller.cpp
     src/model.h src/panel.h src/panel.cpp src/players.h src/players.cpp
     src/history.h src/history.cpp src/encyclopedia.h src/encyclopedia.cpp)
 target_include_directories(presenter_core PUBLIC src)
@@ -50,7 +53,7 @@ add_subdirectory(extension)
 install(TARGETS prettypresenterbridge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY extension/addon DESTINATION ${CMAKE_INSTALL_DATADIR}/prettypresenter/extension)
 if(BUILD_TESTING)
-    foreach(component IN ITEMS players history encyclopedia panel)
+    foreach(component IN ITEMS players history encyclopedia panel cloudprovider musicreplica cloudsync cloudcontroller)
         add_executable(${component}_test tests/${component}_test.cpp assets/resources.qrc)
         target_link_libraries(${component}_test PRIVATE presenter_core)
         if(UNIX AND NOT APPLE AND component STREQUAL "players")

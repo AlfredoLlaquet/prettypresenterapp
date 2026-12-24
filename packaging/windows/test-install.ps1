@@ -38,9 +38,9 @@ $env:QT_QPA_PLATFORM = 'windows'
 $env:QT_FORCE_STDERR_LOGGING = '1'
 $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 Invoke-InstalledProgram $setupPath ($silent + @('/TASKS=desktopicon'))
-if ((Get-ItemProperty $registration).DisplayVersion -ne '0.1.1') { throw 'The installed version is incorrect.' }
+if ((Get-ItemProperty $registration).DisplayVersion -ne '0.2.0') { throw 'The installed version is incorrect.' }
 $details = (Get-Item -LiteralPath $program).VersionInfo
-if ($details.ProductName -ne 'Pretty Presenter™' -or $details.ProductVersion -ne '0.1.1') {
+if ($details.ProductName -ne 'Pretty Presenter™' -or $details.ProductVersion -ne '0.2.0') {
     throw 'The Windows program has the wrong product name or version.'
 }
 $shell = New-Object -ComObject WScript.Shell

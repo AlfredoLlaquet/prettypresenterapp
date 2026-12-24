@@ -32,7 +32,7 @@ class PresenterGuide final : public QTextBrowser {
             return;
         }
         if (link.path().endsWith(".png") || link.path().endsWith("LICENSE")) {
-            const QUrl repository("https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.1.1/");
+            const QUrl repository("https://github.com/AlfredoLlaquet/prettypresenterapp/blob/v0.2.0/");
             QString path = link.path();
             if (path.startsWith("/guide/")) path.remove(0, 7);
             QDesktopServices::openUrl(repository.resolved(QUrl(path)));
@@ -67,7 +67,7 @@ public:
 
     bool ready() const
     {
-        return sections.contains("install") && sections.contains("nerd-section") &&
+        return sections.contains("cloud-storage") && sections.contains("install") && sections.contains("nerd-section") &&
                sections.contains("listening-history") && sections.contains("music-encyclopedia") &&
                !QImage(":/guide/docs/details.png").isNull();
     }

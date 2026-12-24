@@ -7,7 +7,7 @@
   <project_license>GPL-3.0-only</project_license>
   <developer id="org.thecrumbs"><name>Alfredo Llaquet-Alsina</name></developer>
   <description>
-    <p>Keep using your favorite music player. Pretty Presenter™ shows the song, album cover and playback controls in a floating panel. Search your listening history and keep notes about artists and recordings on your computer.</p>
+    <p>Keep using your favorite music player. Pretty Presenter™ shows the song, album cover and playback controls in a floating panel. Search your listening history and keep notes about artists and recordings on your computer. You can also share the history and encyclopedia through Google Drive or Proton Drive. Each computer keeps its own layout.</p>
   </description>
   <launchable type="desktop-id">org.thecrumbs.PrettyPresenter.desktop</launchable>
   <url type="homepage">https://github.com/AlfredoLlaquet/prettypresenterapp</url>

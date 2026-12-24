@@ -8,7 +8,7 @@ if (-not $IsWindows) { throw 'Build the Windows release on Windows.' }
 $source = Split-Path -Parent $PSScriptRoot
 $work = Join-Path $source ("build-windows-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $dist = Join-Path $source 'dist'
-$version = '0.1.1'
+$version = '0.2.0'
 $installerName = "PrettyPresenter-$version-Windows-x64-Setup"
 $package = Join-Path $work 'Pretty Presenter'
 $program = Join-Path $package 'prettypresenter.exe'
