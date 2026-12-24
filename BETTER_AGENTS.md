@@ -10,7 +10,7 @@ The release provides FreeBSD 14 and 15 packages, a package built from an OpenBSD
 
 ### Release checks
 
-[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) passed the Windows installation checks and built the three BSD packages. Check their clean installations and both Mac jobs. On Linux, the first two clicks were close enough to open Song details. Repeat the Linux release check with the clicks separated, then assemble the verified downloads. Publication and download verification remain pending.
+[Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) built all three BSD packages and passed the Windows and OpenBSD installation checks. Check the remaining FreeBSD installation and both Mac jobs. On Linux, two test clicks were close enough to open Song details. [Run 12](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51590497574) repeats the Linux installation with separate clicks. Assemble the tested downloads when the checks pass, then publish and verify the downloads.
 
 ## Application behavior
 
@@ -53,7 +53,6 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 | `extension/addon/manifest.json`, `extension/addon/song.js`, `extension/addon/connection.js`, `extension/test.mjs` | Declare browser permissions, read the current YouTube Music song, relay messages and test the extension. |
 | `tests/players_test.cpp`, `tests/history_test.cpp`, `tests/encyclopedia_test.cpp`, `tests/panel_test.cpp` | Simulate playback changes, exercise a temporary database and history window, simulate provider replies and render the panel. |
 | `packaging/Info.plist.in`, `packaging/presenter.rc`, `packaging/prettypresenter.desktop` | Mac application metadata, Windows icon binding and Unix launcher. |
-
 | `packaging/unix-release.sh`, `packaging/freebsd/package.py` | Build and test the BSD downloads. Assemble native FreeBSD packages with the installed dependencies. |
 | `packaging/openbsd/source.sh`, `packaging/openbsd/port/Makefile`, `packaging/openbsd/port/pkg/DESCR`, `packaging/openbsd/port/pkg/PLIST` | Produce the source archive, calculate its checksum and build the OpenBSD port with its description and file list. |
 | `packaging/flatpak/build.sh`, `packaging/flatpak/org.thecrumbs.PrettyPresenter.json`, `packaging/flatpak/org.thecrumbs.PrettyPresenter.metainfo.xml.in` | Build the Linux bundle with its desktop information and permissions. |
