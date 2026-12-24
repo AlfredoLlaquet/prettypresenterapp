@@ -26,7 +26,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: prepare-version-0.1.1-${{ inputs.build }}
+  # A shortage on one Mac image should not block an installation on another.
+  group: prepare-version-0.1.1-${{ inputs.build }}-${{ inputs.build == 'macos-arm64' && inputs.apple || 'default' }}
   cancel-in-progress: false
 
 jobs:
