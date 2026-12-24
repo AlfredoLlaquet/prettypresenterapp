@@ -12,7 +12,7 @@ The release provides FreeBSD 14 and 15 packages, a package built from an OpenBSD
 
 [Run 11](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51589661305) passed clean installation, launch and removal on OpenBSD 8.0, FreeBSD 14.4 and 15.1 with both package catalogs, and Windows x64. [Run 12](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51590497574) passed on Linux with separate test clicks. The installed Flatpak exchanged playback information and commands with the simulated player and browser, displayed a local cover and received a second launch. The KWin test used a simulated service.
 
-Run 11 built and installed the universal image on Intel. The Apple silicon job verified the image and signature but its version of `lipo` rejected the test command. Check the existing disk image from run 51589661305 with **macos-arm64** using `lipo -archs` for both executables. Assemble and verify all six packages after this final check, then update the installation table.
+Run 11 installed and tested the universal disk image on an Intel Mac. The first Apple silicon test stopped when `lipo` rejected the command syntax. [Run 13](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51595185700) checks both executables with `lipo -archs` and tests the same image on Apple silicon. Once it passes, assemble the verified downloads from runs 13, 12 and 11. Verify the signed release, update the download table and advance the public branch.
 
 ## Application behavior
 
