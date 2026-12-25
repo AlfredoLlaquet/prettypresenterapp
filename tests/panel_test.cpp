@@ -14,10 +14,11 @@
 #include <QTimer>
 #include <QToolTip>
 #include <cmath>
+#include <cstdio>
 
 namespace {
 #define CHECK(condition) do { if (!(condition)) { \
-    qCritical() << "Panel check failed on line" << __LINE__ << #condition; return false; \
+    std::fprintf(stderr, "Panel check failed on line %d: %s\n", __LINE__, #condition); return false; \
 } } while (false)
 
 Element &element(Design &layout, const QString &name)
@@ -89,6 +90,8 @@ bool checkSpacing(Panel &panel, Track song, Info info)
         const auto label = QString("%1:%2 / 10:10").arg(second/60).arg(second%60,2,10,QChar('0'));
         widest = qMax(widest, metrics.horizontalAdvance(label));
     }
+    std::fprintf(stderr, "Clock width %d, widest measured combination %.3f, year %d, genre %d, gap %d\n",
+                 time.width(), double(widest), year.width(), genre.width(), gap);
     CHECK(time.width() == int(std::ceil(widest)));
     for (auto position : {0, 599000, 600000, 610000}) {
         song.positionMs = position;
@@ -97,7 +100,11 @@ bool checkSpacing(Panel &panel, Track song, Info info)
     }
     const int standard = panel.width();
     panel.resize(standard-42, panel.height());
-    CHECK(box("Genre").width() == genre.width()-42);
+    CHECK(box("Time").width() == time.width() && box("Year").width() == year.width());
+    // On systems without fonts, Qt can leave fewer than 42 pixels for Genre.
+    // Once that space runs out, the cover and controls shrink to fit the year.
+    if (genre.width() >= 42) CHECK(box("Genre").width() == genre.width()-42);
+    else CHECK(box("Genre").isEmpty());
     panel.resize(standard+190, panel.height());
     CHECK(box("Time") == time && box("Year") == year);
     CHECK(box("Genre").width() == genre.width()+190);
@@ -137,10 +144,14 @@ bool checkTooltips(Panel &panel, Track song, Info info)
     CHECK(QToolTip::text().contains(song.title.toHtmlEscaped()));
     CHECK(hover("Biography"));
     CHECK(QToolTip::text().contains(info.biography));
+    // Give the short samples ample vertical room even with a tall system font.
+    element(panel.design, "Song").font.setPixelSize(13);
+    element(panel.design, "Biography").font.setPixelSize(10);
     song.title = "Fit";
     info.biography = "Fit";
     panel.present(song,info,{});
     CHECK(!hover("Song"));
+    CHECK(!hover("Biography"));
     CHECK(!hover("Year"));
     return true;
 }
@@ -149,6 +160,9 @@ bool checkTooltips(Panel &panel, Track song, Info info)
 int main(int argc, char **argv)
 {
     QApplication app(argc,argv);
+    qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &text) {
+        std::fprintf(stderr, "%s\n", qPrintable(text));
+    });
     Panel panel;
     Track song;
     song.title = "An Evening on Europa";
@@ -201,6 +215,7 @@ int main(int argc, char **argv)
     if (panel.selection!=2 || panel.design.elements.at(2).box==before) return 6;
     if (panel.design.elements.at(2).box!=Design::readCurrent(panel.design.serialize()).elements.at(2).box) return 7;
     panel.setEditing(false);
+    std::fprintf(stderr, "Checked rendering, playback controls and dragging. Checking upgrades, spacing and tooltips.\n");
     if (!checkUpgrades() || !checkSpacing(panel, song, info) || !checkTooltips(panel, song, info)) return 10;
     qInfo() << "Rendered four layouts, restored the field settings, checked playback controls and moved the song title.";
     // Closing just the panel must leave it available for a second launch.

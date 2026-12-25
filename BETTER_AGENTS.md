@@ -18,7 +18,11 @@ The [Google Drive changes](https://developers.google.com/workspace/drive/release
 
 The Debian 13 QEMU desktop passed all nine application tests, the browser helper round trip, extension simulations, offline Help and startup checks at normal and 160 percent scaling. The five Settings tabs, About, Licenses and the updated Detailed illustration were inspected. A separate profile created by version 0.2.0 recorded a simulated song and exited. Version 0.3.0 moved its music, settings and cache, recognized the original wide banner, and removed the obsolete folders. Both databases passed SQLite integrity checks. Their persistent schema and listening records matched. The provider tests use simulated accounts. The extension tests simulate the playback bar.
 
-[Run 23](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51799223706) started the six builds from `574617a1bb5233dd0e6834b425cccb2dd8bd7c2b` on development. Installation checks, immutable release verification, download sizes and the final fast-forward are pending.
+[Run 23](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51799223706) built and installed the Flatpak. Both FreeBSD builds reproduced a narrow-panel failure. Qt’s fallback font on a system without installed fonts left 31 pixels for the genre before a 42-pixel resize. The first implementation cut into the year once the genre ran out of space. The cover and controls now shrink when the measured clock and year require more room. The panel test passed on Debian both with desktop fonts and with an empty font directory. The Windows panel test also stopped the release. Test diagnostics now go to the console on Windows.
+
+Further Debian upgrade checks preserved a custom accent and another application’s files, ignored an organization-wide setting, and recovered a committed change from a SQLite write-ahead log after a simulated interruption. Firefox, Chromium and Chrome registrations produced by the 0.2.0 helper were upgraded using the installed path and original identifiers.
+
+A new build must verify the revised layout and all six installations before the release and branch update.
 
 ## Version 0.2.0
 

@@ -50,6 +50,8 @@ int alignment(const Element &e)
     return horizontal | (wraps(e) ? int(Qt::AlignTop) | Qt::TextWordWrap : int(Qt::AlignVCenter));
 }
 
+constexpr int fieldGap = 6;
+
 bool inTimeRow(const QString &name)
 {
     return name == "Time" || name == "Year" || name == "Genre";
@@ -460,6 +462,38 @@ int Panel::timeWidth(const QFont &font) const
     return measuredWidth;
 }
 
+int Panel::yearWidth(const QFont &font) const
+{
+    if (font != measuredYearFont || logicalDpiY() != measuredYearDpi) {
+        measuredYearFont = font;
+        measuredYearDpi = logicalDpiY();
+        const auto digits = digitWidths(QFontMetricsF(font, this));
+        measuredYearWidth = int(std::ceil(4 * *std::max_element(digits.begin(), digits.end())));
+    }
+    return measuredYearWidth;
+}
+
+int Panel::detailsReferenceWidth() const
+{
+    const int width = workspace().width();
+    int reference = qRound(542 * qMin(1., width/420.));
+    const auto &clock = design.elements.at(fields.indexOf("Time"));
+    const auto &year = design.elements.at(fields.indexOf("Year"));
+    const auto &buttons = design.elements.at(fields.indexOf("Controls"));
+    const bool controls = buttons.visible && (editing || (track.valid() && !pinned));
+    int available = width - 2;
+    if (clock.visible && track.positionMs >= 0)
+        available -= timeWidth(labelFont(clock,true)) + fieldGap;
+    if (year.visible && (!info.year.isEmpty() || !info.albumYear.isEmpty()))
+        available -= yearWidth(labelFont(year,true)) + fieldGap;
+    // Allow room for the actual font even on desktops whose fallback glyphs
+    // are unusually wide. Keep the controls usable on very small panels.
+    const double edge = controls ? buttons.box.right() : buttons.box.left();
+    if (edge > 0 && available < qRound(edge * reference))
+        reference = qMin(reference, qMax(240, int((available-1) / edge)));
+    return reference;
+}
+
 QRect Panel::detailsBox(const Element &e, bool showEmpty) const
 {
     const auto field = [&](const QString &name) -> const Element & {
@@ -467,9 +501,8 @@ QRect Panel::detailsBox(const Element &e, bool showEmpty) const
     };
     const auto &controls = field("Controls");
     const auto buttons = fieldBox(controls);
-    const int gap = 6;
     int x = controls.visible && (showEmpty || (track.valid() && !pinned))
-            ? buttons.right() + 1 + gap : buttons.left();
+            ? buttons.right() + 1 + fieldGap : buttons.left();
     const int end = workspace().right() - 1;
     for (const auto *name : {"Time", "Year", "Genre"}) {
         const auto &part = field(name);
@@ -481,8 +514,7 @@ QRect Panel::detailsBox(const Element &e, bool showEmpty) const
             width = qMin(width, text.isEmpty() ? QFontMetrics(font, this).horizontalAdvance(part.name)
                                                : timeWidth(font));
         } else if (part.name == "Year") {
-            const auto digits = digitWidths(QFontMetricsF(font, this));
-            width = qMin(width, int(std::ceil(4 * *std::max_element(digits.begin(), digits.end()))));
+            width = qMin(width, yearWidth(font));
         }
         if (part.name == e.name) {
             auto r = proportionalBox(part);
@@ -490,7 +522,7 @@ QRect Panel::detailsBox(const Element &e, bool showEmpty) const
             r.setWidth(width);
             return r;
         }
-        x += width + gap;
+        x += width + fieldGap;
     }
     return {};
 }
@@ -505,7 +537,7 @@ QRect Panel::fieldBox(const Element &e, bool showEmpty) const
     // Only shrink the left column once the time and year need that space.
     const auto bounds = workspace();
     if (e.name == "Cover" || e.name == "Controls" || besideCover(e.name)) {
-        const int reference = qRound(542 * qMin(1., bounds.width()/420.));
+        const int reference = detailsReferenceWidth();
         const int extra = bounds.width() - reference;
         const int x = bounds.x() + qRound(e.box.x()*reference);
         const int width = qRound(e.box.width()*reference);

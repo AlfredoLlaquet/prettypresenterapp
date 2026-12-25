@@ -81,6 +81,8 @@ private:
     QRect proportionalBox(const Element &) const;
     QRect detailsBox(const Element &, bool showEmpty) const;
     int timeWidth(const QFont &font) const;
+    int yearWidth(const QFont &font) const;
+    int detailsReferenceWidth() const;
     QString clippedLabel(QPoint position, QRect *bounds = nullptr) const;
     void dismissChangedHint();
     QRect menuButton() const;
@@ -99,7 +101,8 @@ private:
     bool firstFrame = true;
     QPoint hintPoint;
     QString activeHint;
-    mutable QFont measuredFont;
+    mutable QFont measuredFont, measuredYearFont;
+    mutable int measuredYearDpi = 0, measuredYearWidth = 0;
     mutable qint64 measuredSeconds = 0;
     mutable int measuredDpi = 0, measuredWidth = 0;
 };
