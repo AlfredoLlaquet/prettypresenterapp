@@ -22,7 +22,7 @@ The Debian 13 QEMU desktop passed all nine application tests, the browser helper
 
 Further Debian upgrade checks preserved a custom accent and another application’s files, ignored an organization-wide setting, and recovered a committed change from a SQLite write-ahead log after a simulated interruption. Firefox, Chromium and Chrome registrations produced by the 0.2.0 helper were upgraded using the installed path and original identifiers.
 
-A new build must verify the revised layout and all six installations before the release and branch update.
+Run 23 stopped before publication. [Run 24](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/51800266462) started all six builds at `895f5d9057378f43b1aa7951a1292bea86fd905c`. The revised panel, the browser round trip and startup checks at both scales passed again on Debian. Native installation checks, immutable release verification, measured download sizes and the final fast-forward are pending.
 
 ## Version 0.2.0
 
