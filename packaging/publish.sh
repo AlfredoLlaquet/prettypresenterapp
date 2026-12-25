@@ -28,15 +28,17 @@ release_info=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
 if [[ -z $release_info ]]; then
     notes=$(mktemp)
     cat > "$notes" <<END
-## Pretty Presenter™ 0.2.0
+## Pretty Presenter™ 0.3.0
 
-Share your listening history and music encyclopedia across computers through Google Drive or Proton Drive. Each computer keeps its own panel layout. You can keep listening and editing offline. On OpenBSD, use Google Drive. Cloud storage starts switched off. Open **Pretty Presenter Help** from the panel menu to read the illustrated guide offline.
+The YouTube Music extension follows the current song’s playback bar during gapless playback. The Detailed layout keeps the year and genre still while the clock advances. Point to a shortened label for the whole text. When only one release year is available, the app uses it for both the recording and the album. Play counts and listening history are preserved.
+
+**Upgrading from 0.2.0?** Quit the old app and back up your music. The new version moves your settings and database into one Pretty Presenter folder. [Follow the update instructions](https://github.com/$GH_REPO/blob/$TAG/README.md#update) to register the browser helper again and change the names of any AI key variables you use. Your existing Google Drive and Proton Drive setup can stay in place.
 
 ## Downloads
 
 Choose a system in the [installation table](https://github.com/$GH_REPO/blob/$TAG/README.md#install). The two FreeBSD packages cover 14.x and 15.x. OpenBSD uses a native package, Linux uses Flatpak, and the Mac disk image works on Intel and Apple silicon. The Windows installer sets up the app for your account.
 
-[Verify the download](https://github.com/$GH_REPO/blob/$TAG/README.md#verify-a-download) with the checksum list and signed build record below. The [source archive](https://github.com/$GH_REPO/releases/download/$TAG/prettypresenter-0.2.0.tar.xz) includes the browser extension and packaging tools.
+[Verify the download](https://github.com/$GH_REPO/blob/$TAG/README.md#verify-a-download) with the checksum list and signed build record below. The [source archive](https://github.com/$GH_REPO/releases/download/$TAG/prettypresenter-0.3.0.tar.xz) includes the browser extension and packaging tools.
 END
     gh release create "$TAG" --draft --target "$commit" --title "Pretty Presenter™ ${TAG#v}" --notes-file "$notes"
     release_info=$(gh release view "$TAG" --json databaseId,isDraft,targetCommitish |
@@ -88,4 +90,5 @@ trap 'rm -rf "$downloads"' EXIT
 gh release download "$TAG" --dir "$downloads"
 for asset in *; do cmp "$asset" "$downloads/$asset"; done
 (cd "$downloads" && sha256sum --check SHA256SUMS)
+wc -c -- *
 cat SHA256SUMS

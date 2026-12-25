@@ -18,7 +18,7 @@ from Xlib import X, display
 APP = "org.thecrumbs.PrettyPresenter"
 PLAYER = "org.mpris.MediaPlayer2.Player"
 COVER = Path.home() / ".cache/media-art/presenter-test.png"
-DATABASE = Path.home() / ".var/app" / APP / "data/Pretty Apps/Pretty Presenter/music.sqlite"
+DATABASE = Path.home() / ".var/app" / APP / "data/prettypresenter/music.sqlite"
 
 
 class Player(dbus.service.Object):
@@ -130,8 +130,9 @@ try:
     wait_for(lambda: player.received, "the Next command on the host's session bus")
     subprocess.run(command, timeout=12, check=True)
     print("A second launch reached the running instance.")
-    manifest = Path.home() / ".mozilla/native-messaging-hosts/org.prettyapps.presenter.json"
+    manifest = Path.home() / ".mozilla/native-messaging-hosts/prettypresenterbridge.json"
     host = json.loads(manifest.read_text())
+    assert host["name"] == "prettypresenterbridge"
     assert host["allowed_extensions"] == ["presenter@thecrumbs.org"]
     helper = subprocess.Popen([host["path"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     payload = json.dumps({"title": "The browser connection", "artist": "Test Band", "playing": True,

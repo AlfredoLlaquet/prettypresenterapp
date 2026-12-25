@@ -12,7 +12,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSettings>
+#include "storage.h"
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -43,7 +43,7 @@ class LayoutEditor final : public QWidget {
     {
         layouts->clear();
         layouts->addItems(Design::presets());
-        auto saved = QSettings().value("savedLayouts").toMap();
+        auto saved = PresenterSettings().value("savedLayouts").toMap();
         for (auto it=saved.cbegin();it!=saved.cend();++it) layouts->addItem(it.key());
         layouts->setCurrentIndex(selected.isEmpty() ? 1 : layouts->findText(selected));
     }
@@ -63,12 +63,13 @@ class LayoutEditor final : public QWidget {
         centered->setChecked(field().center);
         int w = panel.width()-2*d.margin, h = panel.height()-2*d.margin;
         x->setMaximum(w-1); y->setMaximum(h-1);
-        x->setValue(qRound(field().box.left()*w));
-        y->setValue(qRound(field().box.top()*h));
+        const auto bounds = panel.fieldBox(field(),true);
+        x->setValue(bounds.x()-d.margin);
+        y->setValue(bounds.y()-d.margin);
         widthField->setMaximum(w-x->value());
         heightField->setMaximum(h-y->value());
-        widthField->setValue(qRound(field().box.width()*w));
-        heightField->setValue(qRound(field().box.height()*h));
+        widthField->setValue(bounds.width());
+        heightField->setValue(bounds.height());
         filling = false;
     }
     void redraw()
@@ -104,7 +105,7 @@ public:
             auto i = layouts->currentIndex();
             if (i<0) return;
             if (i<Design::presets().size()) panel.setDesign(Design::preset(i));
-            else panel.setDesign(Design::read(QSettings().value("savedLayouts").toMap().value(layouts->currentText()).toByteArray()));
+            else panel.setDesign(Design::readSaved(PresenterSettings().value("savedLayouts").toMap().value(layouts->currentText()).toByteArray()));
             panel.show();
         });
         auto *save = button("Save as…",[this] {
@@ -114,19 +115,19 @@ public:
                 QMessageBox::information(this,"Save layout","Choose a name other than one of the four built-in layouts.");
                 return;
             }
-            auto values = QSettings().value("savedLayouts").toMap();
+            auto values = PresenterSettings().value("savedLayouts").toMap();
             if (values.contains(name) && QMessageBox::question(this,"Save layout","Replace the saved layout “"+name+"”?")!=QMessageBox::Yes) return;
-            values.insert(name,panel.design.serialize());
-            QSettings().setValue("savedLayouts",values);
+            values.insert(name,panel.design.serializeSaved());
+            PresenterSettings().setValue("savedLayouts",values);
             updateChoices(name);
         });
         auto *remove = button("Delete…",[this] {
             auto name = layouts->currentText();
-            auto values = QSettings().value("savedLayouts").toMap();
+            auto values = PresenterSettings().value("savedLayouts").toMap();
             if (!values.contains(name)) return;
             if (QMessageBox::question(this,"Delete layout","Delete the saved layout “"+name+"”?")!=QMessageBox::Yes) return;
             values.remove(name);
-            QSettings().setValue("savedLayouts",values);
+            PresenterSettings().setValue("savedLayouts",values);
             updateChoices();
         });
         remove->setEnabled(false);
@@ -172,6 +173,7 @@ public:
         });
         for (auto *input : {x,y,widthField,heightField}) connect(input,&QSpinBox::valueChanged,this,[this]{
             if (filling) return;
+            panel.startMovingField(panel.selection);
             double w = panel.width()-2*panel.design.margin, h = panel.height()-2*panel.design.margin;
             field().box = QRectF(x->value()/w,y->value()/h,qMin(double(widthField->value()),w-x->value())/w,
                                    qMin(double(heightField->value()),h-y->value())/h);

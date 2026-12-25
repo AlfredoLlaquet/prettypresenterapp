@@ -1,4 +1,4 @@
-name: Prepare the 0.2.0 downloads
+name: Prepare the 0.3.0 downloads
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
         description: Machine for the Apple silicon installation test
         type: choice
         options: [xcode-27, macos-26, macos-15]
-        default: xcode-27
+        default: macos-26
       previous:
         description: Earlier run numbers for unchanged packages, separated by spaces
         type: string
@@ -27,7 +27,7 @@ permissions:
 
 concurrency:
   # A shortage on one Mac image should not block an installation on another.
-  group: prepare-version-0.2.0-${{ inputs.build }}-${{ inputs.build == 'macos-arm64' && inputs.apple || 'default' }}
+  group: prepare-version-0.3.0-${{ inputs.build }}-${{ inputs.build == 'macos-arm64' && inputs.apple || 'default' }}
   cancel-in-progress: false
 
 jobs:
@@ -59,7 +59,7 @@ jobs:
         with:
           name: candidate-openbsd
           path: |
-            dist/prettypresenter-0.2.0.tgz
+            dist/prettypresenter-0.3.0.tgz
             checks/players_test
           if-no-files-found: error
           compression-level: 0
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: files-openbsd
-          path: dist/prettypresenter-0.2.0.tgz
+          path: dist/prettypresenter-0.3.0.tgz
           if-no-files-found: error
           compression-level: 0
 
@@ -133,7 +133,7 @@ jobs:
         with:
           name: candidate-freebsd-${{ matrix.major }}
           path: |
-            dist/prettypresenter-0.2.0-FreeBSD-${{ matrix.major }}-amd64.pkg
+            dist/prettypresenter-0.3.0-FreeBSD-${{ matrix.major }}-amd64.pkg
             checks/players_test
           if-no-files-found: error
           compression-level: 0
@@ -192,7 +192,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: files-freebsd-${{ matrix.major }}
-          path: dist/prettypresenter-0.2.0-FreeBSD-${{ matrix.major }}-amd64.pkg
+          path: dist/prettypresenter-0.3.0-FreeBSD-${{ matrix.major }}-amd64.pkg
           if-no-files-found: error
           compression-level: 0
 
@@ -292,11 +292,11 @@ jobs:
           path: dist
       - name: Exercise the installed application on a clean Windows machine
         shell: pwsh
-        run: ./packaging/windows/test-install.ps1 -Setup dist/PrettyPresenter-0.2.0-Windows-x64-Setup.exe -Driver dist/players_test.exe
+        run: ./packaging/windows/test-install.ps1 -Setup dist/PrettyPresenter-0.3.0-Windows-x64-Setup.exe -Driver dist/players_test.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: files-windows
-          path: dist/PrettyPresenter-0.2.0-Windows-x64-Setup.exe
+          path: dist/PrettyPresenter-0.3.0-Windows-x64-Setup.exe
           if-no-files-found: error
           compression-level: 0
 
@@ -321,7 +321,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: macos-universal-image
-          path: dist/PrettyPresenter-0.2.0-macOS-Universal.dmg
+          path: dist/PrettyPresenter-0.3.0-macOS-Universal.dmg
           if-no-files-found: error
           compression-level: 0
 
@@ -363,11 +363,11 @@ jobs:
       - name: Test the installed application without a separate Qt installation
         run: |
           test "$(uname -m)" = arm64
-          bash packaging/macos/test-install.sh dist/PrettyPresenter-0.2.0-macOS-Universal.dmg
+          bash packaging/macos/test-install.sh dist/PrettyPresenter-0.3.0-macOS-Universal.dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: files-macos
-          path: dist/PrettyPresenter-0.2.0-macOS-Universal.dmg
+          path: dist/PrettyPresenter-0.3.0-macOS-Universal.dmg
           if-no-files-found: error
           compression-level: 0
 
@@ -387,7 +387,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: v0.2.0
+      TAG: v0.3.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

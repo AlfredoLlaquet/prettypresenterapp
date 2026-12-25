@@ -37,10 +37,13 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollBar>
-#include <QSettings>
+#include <QScrollArea>
+#include "storage.h"
+#include "about.h"
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QSystemTrayIcon>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTextBrowser>
@@ -83,7 +86,7 @@ public:
     explicit Artwork(Panel &view) : panel(view)
     {
         auto *cache = new QNetworkDiskCache(&network);
-        cache->setCacheDirectory(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/covers");
+        cache->setCacheDirectory(Storage::directory()+"/cache/covers");
         cache->setMaximumCacheSize(128 * 1024 * 1024);
         network.setCache(cache);
     }
@@ -108,7 +111,7 @@ public:
         req.setAttribute(QNetworkRequest::CacheLoadControlAttribute,QNetworkRequest::PreferCache);
         req.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
         req.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
-        req.setRawHeader("User-Agent","PrettyPresenter/0.2.0 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
+        req.setRawHeader("User-Agent","PrettyPresenter/0.3.0 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
         req.setTransferTimeout(15000);
         auto *reply = network.get(req);
         inFlight = reply;
@@ -127,8 +130,41 @@ public:
     }
 };
 
+// A changing song title must be allowed to grow vertically within General.
+// Recalculate after a wrap, a font change or a new track, even with Settings open.
+class SongLabel final : public QLabel {
+    void measure()
+    {
+        setMinimumHeight(qMax(fontMetrics().height(), heightForWidth(width())));
+    }
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QLabel::resizeEvent(event);
+        measure();
+    }
+    void changeEvent(QEvent *event) override
+    {
+        QLabel::changeEvent(event);
+        if (event->type() == QEvent::FontChange) measure();
+    }
+public:
+    SongLabel()
+    {
+        setTextFormat(Qt::PlainText);
+        setTextInteractionFlags(Qt::TextSelectableByMouse);
+        setWordWrap(true);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+    }
+    void showSong(const QString &song)
+    {
+        if (text() == song) return;
+        setText(song);
+        measure();
+    }
+};
+
 class Presenter : public QObject {
-    QSettings settings;
+    PresenterSettings settings;
     Panel panel;
     Artwork artwork{panel};
     CloudController *cloud = nullptr;
@@ -140,6 +176,8 @@ class Presenter : public QObject {
     QMenu menu;
     QDialog preferences;
     QPointer<PresenterGuide> guide;
+    Licenses licenses;
+    AboutPresenter about{licenses};
 
     void showGuide()
     {
@@ -153,7 +191,7 @@ class Presenter : public QObject {
     QTabWidget *tabs = new QTabWidget;
     QTextBrowser *activity = new QTextBrowser;
     QComboBox *source = new QComboBox;
-    QLabel *latest = new QLabel;
+    SongLabel *latest = new SongLabel;
     QCheckBox *above = new QCheckBox("Always on top");
     QCheckBox *lock = new QCheckBox("Lock the position and size");
     QCheckBox *passthrough = new QCheckBox("Send clicks through the panel to the window underneath");
@@ -206,7 +244,7 @@ class Presenter : public QObject {
         artwork.load(image,loadRemote->isChecked());
         bool visible = !hidden && (shown.valid() || !hideIdle->isChecked() || panel.editing);
         if (visible != panel.isVisible()) panel.setVisible(visible);
-        latest->setText(live.valid() ? QString("%1   ·   %2").arg(live.artist,live.title) : "Waiting for a player to report a song.");
+        latest->showSong(live.valid() ? QString("%1   ·   %2").arg(live.artist,live.title) : "Waiting for a player to report a song.");
     }
     void display(Track track)
     {
@@ -219,8 +257,10 @@ class Presenter : public QObject {
     {
         bool newSong = !same(live,next);
         bool began = !live.playing && next.playing;
+        const bool newDuration = !newSong && next.durationMs>0 && next.durationMs!=live.durationMs;
         live = next;
         history.observe(live);
+        if (newDuration && available) book.updateDuration(live);
         if (newSong && !panel.stalled)
             tray.setToolTip(live.valid() ? (live.title+" — "+live.artist).left(125) : product);
         if (panel.pinned) return;
@@ -261,11 +301,11 @@ class Presenter : public QObject {
                 return t.isValid()?QLocale().toString(t.toLocalTime(),QLocale::ShortFormat):QString();
             };
             QString html = "<h2>"+track.title.toHtmlEscaped()+"</h2>"+add("Artist",track.artist)+
-                add("Album",track.album)+add("Recording first released",i.year)+add("Album released",i.albumYear)+
+                add("Album",track.album)+add("Recording first released",i.displayYear())+add("Album released",i.displayAlbumYear())+
                 add("Genre",i.genre)+add("Country",i.country)+add("Formed",i.formed)+
                 "<p>"+i.biography.toHtmlEscaped().replace("\n","<br>")+"</p>"+add("Related artists",i.related)+
                 "<hr>"+add("Plays",QString::number(stats.plays))+add("First play",date(stats.first))+
-                add("Previous play",date(stats.previous))+add("Rank for this artist",stats.rank?QString::number(stats.rank):QString())+
+                add("Previous play",date(stats.previous))+
                 add("Time with this artist",track.artist.isEmpty()?QString():QString("%1 h %2 min").arg(stats.artistMs/3600000).arg(stats.artistMs/60000%60));
             int where = text->verticalScrollBar()->value();
             text->setHtml(html);
@@ -276,7 +316,10 @@ class Presenter : public QObject {
             if (replaced) dialog->close();
             else render(book.lookup(track, false));
         });
-        connect(&book,&Encyclopedia::updated,dialog,[=](Track changed,Info i){if(same(track,changed)) render(i);});
+        connect(&book,&Encyclopedia::updated,dialog,[this,track,render](Track changed,Info i){
+            if (same(track,changed)) render(i);
+            else if (track.artist==changed.artist) render(book.lookup(track,false));
+        });
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
         auto *edit = buttons->addButton("Edit music information",QDialogButtonBox::ActionRole);
         edit->setEnabled(available);
@@ -306,22 +349,26 @@ class Presenter : public QObject {
     void buildSettings()
     {
         preferences.setWindowTitle("Pretty Presenter™ Settings");
-        preferences.resize(640,610);
         auto *container = new QVBoxLayout(&preferences);
         container->addWidget(tabs);
         auto *general = new QWidget;
-        auto *form = new QFormLayout(general);
+        auto *generalPage = new QScrollArea;
+        generalPage->setFrameShape(QFrame::NoFrame);
+        generalPage->setWidgetResizable(true);
+        auto *column = new QVBoxLayout(general);
+        column->setSizeConstraint(QLayout::SetMinAndMaxSize);
+        auto *form = new QFormLayout;
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
         auto *brand = new QHBoxLayout;
         auto *avatar = new QLabel;
         avatar->setPixmap(QApplication::windowIcon().pixmap(60,60));
         brand->addWidget(avatar);
-        auto *identity = new QLabel("<b>Pretty Presenter™</b> &nbsp; 0.2.0<br>Created and directed by Alfredo Llaquet-Alsina.<br>Implemented by ChatGPT.");
+        auto *identity = new QLabel("<b>Pretty Presenter™</b> &nbsp; 0.3.0<br>Created and directed by Alfredo Llaquet-Alsina.<br>Implemented by ChatGPT.");
         brand->addWidget(identity);
         brand->addStretch();
-        form->addRow(brand);
-        latest->setTextFormat(Qt::PlainText);
-        latest->setWordWrap(true);
+        column->addLayout(brand);
+        column->addLayout(form);
+        latest->showSong("Waiting for a player to report a song.");
         form->addRow("Now playing",latest);
         preferred = settings.value("player").toString();
         players.setPreferred(preferred);
@@ -373,7 +420,9 @@ class Presenter : public QObject {
         auto *help = new QPushButton("Read the illustrated guide");
         connect(help,&QPushButton::clicked,this,[this]{showGuide();});
         form->addRow(help);
-        tabs->addTab(general,"General");
+        column->addStretch();
+        generalPage->setWidget(general);
+        tabs->addTab(generalPage,"General");
         tabs->addTab(appearanceEditor(panel),"Layout");
         tabs->addTab(book.settingsWidget(),"Encyclopedia");
         tabs->setTabEnabled(2,available);
@@ -394,6 +443,14 @@ class Presenter : public QObject {
         auto *quit = buttons->addButton("Quit app",QDialogButtonBox::ActionRole);
         connect(quit,&QPushButton::clicked,qApp,&QApplication::quit);
         container->addWidget(buttons);
+        const auto room = preferences.screen()->availableGeometry().size() * 0.9;
+        const int line = preferences.fontMetrics().lineSpacing();
+        const int width = qMax(tabs->tabBar()->sizeHint().width() + 40,
+            qMax(buttons->sizeHint().width() + 40, general->minimumSizeHint().width() + 56));
+        const int height = general->minimumSizeHint().height() + buttons->sizeHint().height()
+            + tabs->tabBar()->sizeHint().height() + 4*line;
+        preferences.setMinimumSize(QSize(width,height).boundedTo(room));
+        preferences.resize(QSize(qMax(640, width), qMax(610, height)).boundedTo(room));
         connect(&preferences,&QDialog::finished,this,[this]{
             panel.setEditing(false);
             emit panel.changed();
@@ -431,7 +488,7 @@ class Presenter : public QObject {
         auto saved = settings.value("savedLayouts").toMap();
         if (!saved.isEmpty()) layouts->addSeparator();
         for (auto it=saved.cbegin();it!=saved.cend();++it)
-            layouts->addAction(it.key(),this,[this,value=it.value()]{panel.setDesign(Design::read(value.toByteArray()));recover();});
+            layouts->addAction(it.key(),this,[this,value=it.value()]{panel.setDesign(Design::readSaved(value.toByteArray()));recover();});
         layouts->addSeparator();
         layouts->addAction("Edit layout…",this,[this]{recover();showSettings(1);panel.setEditing(true);emit panel.changed();});
         for (auto *box : {above,lock,passthrough}) {
@@ -442,6 +499,8 @@ class Presenter : public QObject {
         menu.addSeparator();
         action("Settings…",[this]{showSettings();});
         action("Pretty Presenter Help…",[this]{showGuide();});
+        action("About Pretty Presenter™…",[this]{bringForward(about);});
+        action("Licenses…",[this]{bringForward(licenses);});
         if (panel.stalled) action("Read recent messages…",[this]{showSettings(4);});
         action("Quit Pretty Presenter",[]{qApp->quit();});
     }
@@ -455,8 +514,9 @@ public:
         panel.raise();
         if (hideIdle->isChecked() && !shown.valid() && !preferences.isVisible()) showSettings();
     }
-    bool open(const QString &path,bool smoke)
+    bool open(const QString &path,bool smoke,const QString &warning = {})
     {
+        if (!warning.isEmpty()) issue(warning);
         databasePath=path;
         auto report = [this](const QString &msg){issue(msg);};
         connect(&players,&Players::problem,this,report);
@@ -491,12 +551,30 @@ public:
         });
         if (smoke) {
             buildSettings();
+            refreshSources();
             panel.show();
             preferences.show();
             configureMenu();
             tray.setContextMenu(&menu);
             qApp->processEvents();
             PresenterGuide manual;
+            const auto directory = qEnvironmentVariable("PRESENTER_SCREENSHOTS");
+            auto checkWindow = [&](QWidget &window, const QString &name) {
+                qApp->processEvents();
+                const auto picture = window.grab();
+                return !picture.isNull() && (directory.isEmpty() || picture.save(directory + "/" + name + ".png"));
+            };
+            preferences.resize(preferences.minimumSize());
+            latest->showSong(QString("A long artist name and a long song title ").repeated(5));
+            for (int i=0; i<tabs->count(); ++i) {
+                tabs->setCurrentIndex(i);
+                if (!checkWindow(preferences, "settings-" + QString::number(i))) return false;
+                if (i==0 && latest->height() < latest->heightForWidth(latest->width())) return false;
+            }
+            about.show();
+            if (!checkWindow(about, "about")) return false;
+            licenses.showLicense();
+            if (!checkWindow(licenses, "licenses") || !licenses.ready()) return false;
             return manual.ready() && cloudAvailable && tabs->count() == 5 && !menu.isEmpty() &&
                    !panel.grab().isNull() && !preferences.grab().isNull() &&
                    !QImage(":/presenter.png").isNull();
@@ -505,7 +583,7 @@ public:
         panel.setAttribute(Qt::WA_MacAlwaysShowToolWindow);
 #endif
         if (settings.contains("position")) panel.restoreGeometry(settings.value("position").toByteArray());
-        panel.setDesign(Design::read(settings.value("design").toByteArray()));
+        panel.setDesign(Design::readCurrent(settings.value("design").toByteArray(),settings.value("savedLayouts").toMap()));
         keepOnScreen();
         buildSettings();
         options();
@@ -533,6 +611,10 @@ public:
         connect(&book,&Encyclopedia::updated,this,[this](Track t,Info i){
             history.rememberInfo(t,i);
             if (same(t,shown)) {facts=i;repaintPanel();}
+            else if (available && shown.valid() && shown.artist==t.artist) {
+                facts=book.lookup(shown,false);
+                repaintPanel();
+            }
         });
         connect(&tick,&QTimer::timeout,this,[this]{
             history.observe(live);
@@ -559,20 +641,19 @@ int main(int argc, char **argv)
 {
     QApplication app(argc,argv);
     app.setQuitOnLastWindowClosed(false);
-    app.setOrganizationName("Pretty Apps");
     app.setApplicationName("Pretty Presenter");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.3.0");
     app.setWindowIcon(QIcon(":/presenter.png"));
     const bool flatpak = qgetenv("FLATPAK_ID") == "org.thecrumbs.PrettyPresenter";
     app.setDesktopFileName(flatpak ? "org.thecrumbs.PrettyPresenter" : "prettypresenter");
     if (app.arguments().contains("--smoke-test")) {
         QTemporaryDir folder;
         if (!folder.isValid()) return 1;
-        app.setOrganizationName("Pretty Apps Test");
+        Storage::useTestDirectory(folder.path());
         Presenter test;
         return test.open(folder.filePath("smoke.sqlite"),true) ? 0 : 1;
     }
-    const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    const QString folder = Storage::directory();
     if (folder.isEmpty() || !QDir().mkpath(folder)) {
         QMessageBox::critical(nullptr,product,"Cannot open the data folder. Check your account’s write access to "+folder);
         return 2;
@@ -608,6 +689,11 @@ int main(int argc, char **argv)
         QMessageBox::warning(nullptr,product,"Cannot reach another copy of Pretty Presenter. Check the tray icon or write access to "+folder);
         return 3;
     }
+    QString error, warning;
+    if (!Storage::migrate(error,warning)) {
+        QMessageBox::critical(nullptr,product,error);
+        return 4;
+    }
     QLocalServer server;
     server.setSocketOptions(QLocalServer::UserAccessOption);
     QLocalServer::removeServer(endpoint);
@@ -617,7 +703,7 @@ int main(int argc, char **argv)
         while (server.hasPendingConnections()) server.nextPendingConnection()->deleteLater();
         presenter.recover();
     });
-    presenter.open(folder+"/music.sqlite",false);
+    presenter.open(folder+"/music.sqlite",false,warning);
     if (!listen) presenter.recover();
     return app.exec();
 }

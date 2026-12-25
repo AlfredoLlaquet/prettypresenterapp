@@ -13,6 +13,7 @@ public:
     Encyclopedia(QNetworkAccessManager &network, QObject *parent);
     bool initialize();
     Info lookup(const Track &track, bool requestMissing = true);
+    void updateDuration(const Track &track);
     bool prepareRestore();
     void resumeAfterRestore();
     QWidget *settingsWidget();

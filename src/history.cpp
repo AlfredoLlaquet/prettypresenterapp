@@ -6,6 +6,9 @@
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
@@ -77,14 +80,57 @@ bool run(QSqlQuery &query, const QString &sql, const QVariantList &values)
     return query.exec();
 }
 
-bool ensureRecording(QSqlQuery &query, const Track &track)
+bool ensureRecording(QSqlQuery &query, const Track &track, bool fromPlayer)
 {
+    // A delayed encyclopedia response can still carry an earlier duration.
+    // Only the player can revise an existing recording's playback time.
     return run(query, R"(
         INSERT INTO history_recording(artist, title, album, length_ms, search_terms)
         VALUES(?, ?, ?, ?, ?)
         ON CONFLICT(artist, title, album) DO UPDATE SET length_ms=excluded.length_ms
-        WHERE excluded.length_ms > 0 AND excluded.length_ms <> history_recording.length_ms
-    )", {track.artist, track.title, track.album, track.durationMs, searchable(track)});
+        WHERE ? AND excluded.length_ms > 0 AND excluded.length_ms <> history_recording.length_ms
+    )", {track.artist, track.title, track.album, track.durationMs, searchable(track), int(fromPlayer)});
+}
+
+// Build this index only for the history window. Its rows disappear when the
+// connection closes. Existing databases and incoming albums need no conversion.
+bool loadAlbumYears(QSqlDatabase database, QString &error)
+{
+    QSqlQuery read(database), insert(database);
+    read.setForwardOnly(true);
+    if (!read.exec("DELETE FROM temp.history_album_years")) {
+        error = read.lastError().text();
+        return false;
+    }
+    if (!database.tables().contains("catalog_entries")) return true;
+    if (!read.exec(R"(
+            SELECT name,facts,edits FROM catalog_entries
+            WHERE instr(facts,'"albumYear"') OR instr(edits,'"albumYear"')
+        )") || !insert.prepare("INSERT INTO temp.history_album_years VALUES(?,?,?)")) {
+        error = read.lastError().isValid() ? read.lastError().text() : insert.lastError().text();
+        return false;
+    }
+    while (read.next()) {
+        const auto parts = QJsonDocument::fromJson(read.value(0).toByteArray()).array();
+        if (parts.size() != 2) continue;
+        const auto edits = QJsonDocument::fromJson(read.value(2).toByteArray()).object();
+        const auto source = edits.contains("albumYear") ? edits :
+            QJsonDocument::fromJson(read.value(1).toByteArray()).object();
+        const auto year = source.value("albumYear").toString();
+        if (year.isEmpty()) continue;
+        insert.bindValue(0, parts.at(0).toString());
+        insert.bindValue(1, parts.at(1).toString());
+        insert.bindValue(2, year);
+        if (!insert.exec()) {
+            error = insert.lastError().text();
+            return false;
+        }
+    }
+    if (read.lastError().isValid()) {
+        error = read.lastError().text();
+        return false;
+    }
+    return true;
 }
 
 QString formattedTime(qint64 milliseconds)
@@ -117,6 +163,7 @@ struct History::Data {
     QPointer<QDialog> window;
     QString error;
     bool ready = false, pausedForRestore = false;
+    bool albumYearsLoaded = false;
     qint64 thresholdMs = 0;
     qint64 lastObservation = 0;
     qint64 missingSince = -1;
@@ -265,7 +312,7 @@ void History::save()
                 failed(d.database.lastError().text());
                 return;
             }
-            if (!ensureRecording(query, track) ||
+            if (!ensureRecording(query, track, true) ||
                 !run(query, "SELECT id FROM history_recording WHERE artist=? AND title=? AND album=?",
                      {track.artist, track.title, track.album}) || !query.next()) {
                 d.database.rollback();
@@ -353,7 +400,8 @@ void History::observeAt(Track track, qint64 now, qint64 wallTime)
             if (track.durationMs <= 0)
                 track.durationMs = previous.durationMs;
             session.labelsChanged |= !sameRecording(previous, track) ||
-                (previous.durationMs <= 0 && track.durationMs > 0);
+                (track.durationMs > 0 && (previous.durationMs <= 0 ||
+                 (track.source == "YouTube Music" && track.durationMs != previous.durationMs)));
         }
     }
     d.missingSince = -1;
@@ -377,6 +425,20 @@ void History::rememberInfo(const Track &input, const Info &info)
     const auto track = normalized(input);
     QSqlQuery query(d.database);
     bool changedArtist = false;
+    bool changedAlbum = false;
+    if (d.albumYearsLoaded && !track.album.isEmpty()) {
+        const auto year = label(info.albumYear);
+        const bool ok = year.isEmpty()
+            ? run(query, "DELETE FROM temp.history_album_years WHERE artist=? AND album=?",
+                  {track.artist, track.album})
+            : run(query, R"(
+                INSERT INTO temp.history_album_years VALUES(?,?,?)
+                ON CONFLICT(artist,album) DO UPDATE SET year=excluded.year
+                WHERE history_album_years.year<>excluded.year
+            )", {track.artist, track.album, year});
+        if (!ok) d.albumYearsLoaded = false;
+        changedAlbum = !ok || query.numRowsAffected() > 0;
+    }
     if (!track.artist.isEmpty()) {
         const auto country = label(info.country);
         if (!run(query, R"(
@@ -389,14 +451,14 @@ void History::rememberInfo(const Track &input, const Info &info)
         }
         changedArtist = query.numRowsAffected() > 0;
     }
-    if (!ensureRecording(query, track) ||
+    if (!ensureRecording(query, track, false) ||
         !run(query, R"(
             UPDATE history_recording SET genre=?, year=?, search_terms=?
             WHERE artist=? AND title=? AND album=? AND (genre<>? OR year<>?)
         )", {label(info.genre), label(info.year), searchable(track, info), track.artist,
              track.title, track.album, label(info.genre), label(info.year)})) {
         report(tr("Could not save the song details in the listening history. %1").arg(query.lastError().text()));
-    } else if (changedArtist || query.numRowsAffected() > 0) {
+    } else if (changedArtist || changedAlbum || query.numRowsAffected() > 0) {
         emit changed();
     }
 }
@@ -436,24 +498,16 @@ Stats History::stats(const Track &input)
     }
 
     Stats result;
-    QList<qint64> counts;
     while (query.next()) {
-        counts.append(query.value(2).toLongLong());
         if (!track.artist.isEmpty())
             result.artistMs += query.value(5).toLongLong();
         if (query.value(0).toString() == track.title && query.value(1).toString() == track.album) {
-            result.plays = counts.last();
+            result.plays = query.value(2).toLongLong();
             if (!query.isNull(3))
                 result.first = QDateTime::fromMSecsSinceEpoch(query.value(3).toLongLong());
             if (!query.isNull(4))
                 result.previous = QDateTime::fromMSecsSinceEpoch(query.value(4).toLongLong());
         }
-    }
-    if (result.plays && !track.artist.isEmpty()) {
-        result.rank = 1;
-        for (auto count : counts)
-            if (count > result.plays)
-                ++result.rank;
     }
     if (sameArtist)
         result.artistMs += d.current.heard - d.current.saved;
@@ -480,7 +534,7 @@ public:
         search->setAccessibleName(tr("Search listening history"));
         search->setObjectName("historySearch");
         search->setClearButtonEnabled(true);
-        search->setPlaceholderText(tr("Search by title, artist, album, genre, country or release year"));
+        search->setPlaceholderText(tr("Search by title, artist, album, genre, country, recording year or album year"));
         kind->addItems({tr("All listens"), tr("Counted plays"), tr("Below the play threshold")});
         kind->setAccessibleName(tr("Which listens to show"));
         filters->addWidget(search, 1);
@@ -607,9 +661,10 @@ public:
         page->clear();
         QString filter = QStringLiteral(R"(
             SELECT p.id, p.started, r.title, r.artist, r.album, p.heard_ms,
-                   r.year, r.genre, a.country, p.source, r.length_ms
+                   coalesce(nullif(r.year,''),y.year,''), r.genre, a.country, p.source, r.length_ms
             FROM history_play p JOIN history_recording r ON p.recording=r.id
             LEFT JOIN history_artist a ON a.artist=r.artist
+            LEFT JOIN temp.history_album_years y ON y.artist=r.artist AND y.album=r.album
             WHERE 1=1
         )");
         QVariantList values;
@@ -622,9 +677,11 @@ public:
         if (!term.isEmpty()) {
             // Search each recording once, even if it has thousands of listens.
             filter += " AND p.recording IN (SELECT t.id FROM history_recording t "
-                      "LEFT JOIN history_artist b ON b.artist=t.artist WHERE 1=1";
+                      "LEFT JOIN history_artist b ON b.artist=t.artist "
+                      "LEFT JOIN temp.history_album_years z ON z.artist=t.artist AND z.album=t.album WHERE 1=1";
             for (const auto &word : term.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
-                filter += " AND (instr(t.search_terms, ?) > 0 OR instr(b.country_search, ?) > 0)";
+                filter += " AND (instr(t.search_terms, ?) > 0 OR instr(b.country_search, ?) > 0 OR instr(z.year, ?) > 0)";
+                values.append(word);
                 values.append(word);
                 values.append(word);
             }
@@ -644,7 +701,17 @@ public:
         int selectedRow = 0;
         QSqlQuery query(d.database);
         QString error;
-        if (useDates->isChecked() && from->date() > through->date()) {
+        if (!d.albumYearsLoaded) {
+            if (!query.exec("CREATE TEMP TABLE IF NOT EXISTS history_album_years("
+                            "artist TEXT,album TEXT,year TEXT,PRIMARY KEY(artist,album)) WITHOUT ROWID"))
+                error = query.lastError().text();
+            else
+                d.albumYearsLoaded = loadAlbumYears(d.database, error);
+        }
+        if (!d.albumYearsLoaded) {
+            error = tr("Could not read album release years. %1").arg(error);
+            history.report(error);
+        } else if (useDates->isChecked() && from->date() > through->date()) {
             error = tr("Choose an end date on or after the start date.");
         } else if (!run(query, filter, values)) {
             error = tr("Could not read the listening history. %1").arg(query.lastError().text());
@@ -714,11 +781,8 @@ private:
                         .arg(stats.plays).arg(formattedDate(stats.first));
         text += (active ? tr("    •    Previous play: %1") : tr("    •    Last play: %1"))
                     .arg(formattedDate(stats.previous));
-        if (!track.artist.isEmpty()) {
+        if (!track.artist.isEmpty())
             text += tr("\nTime with this artist: %1").arg(formattedTime(stats.artistMs));
-            if (stats.rank)
-                text += tr("    •    Rank among this artist’s recordings: %1").arg(stats.rank);
-        }
         summary->setText(text);
     }
     History &history;
@@ -742,6 +806,7 @@ private:
 void History::refreshMusic(bool replaced)
 {
     data->cachedTrack = {};
+    data->albumYearsLoaded = false;
     if (data->pausedForRestore) {
         data->pausedForRestore = false;
         save();

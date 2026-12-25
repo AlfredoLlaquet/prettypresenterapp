@@ -16,7 +16,7 @@ stage = work / "stage"
 files = stage / "usr/local"
 metadata = work / "metadata"
 metadata.mkdir()
-version = "0.2.0"
+version = "0.3.0"
 abi = output("pkg", "config", "ABI")
 major = abi.split(":")[1]
 if abi != f"FreeBSD:{major}:amd64" or major not in ("14", "15"):

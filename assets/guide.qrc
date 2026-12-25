@@ -5,4 +5,12 @@
     <file alias="docs/details.png">../docs/details.png</file>
     <file alias="docs/square.png">../docs/square.png</file>
   </qresource>
+  <qresource prefix="/about">
+    <file>bsd-first-light.png</file>
+    <file>bsd-first-dark.png</file>
+    <file>Product-Notices.txt</file>
+    <file alias="GPL-3">../LICENSE</file>
+    <file>LGPL-3</file>
+    <file>CC0-1.0</file>
+  </qresource>
 </RCC>

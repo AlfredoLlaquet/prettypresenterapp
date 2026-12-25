@@ -11,7 +11,7 @@ runtime.onConnect.addListener(tab => {
     }
     let host;
     try {
-        host = runtime.connectNative("org.prettyapps.presenter");
+        host = runtime.connectNative("prettypresenterbridge");
     } catch {
         tab.disconnect();
         return;

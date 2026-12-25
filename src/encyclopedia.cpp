@@ -1,4 +1,5 @@
 #include "encyclopedia.h"
+#include "storage.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -23,7 +24,6 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
-#include <QSettings>
 #include <QSpinBox>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -36,7 +36,8 @@ namespace {
 enum Provider { Off, OpenAI, Anthropic, Google, Local };
 const QStringList providers = {"Off", "OpenAI", "Anthropic", "Google", "Local server"};
 const QStringList models = {"", "gpt-5.4-mini", "claude-haiku-5-5", "gemini-3.8-flash", ""};
-const QList<QByteArray> keyNames = {"", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", ""};
+const QList<QByteArray> keyNames = {"", "PRETTYPRESENTER_OPENAI_API_KEY",
+    "PRETTYPRESENTER_ANTHROPIC_API_KEY", "PRETTYPRESENTER_GEMINI_API_KEY", ""};
 
 QString normalize(const QString &label) {
     return label.trimmed().normalized(QString::NormalizationForm_C);
@@ -336,7 +337,7 @@ public:
         : QObject(owner), q(owner), network(manager ? manager : new QNetworkAccessManager(this)) {
         timer.setSingleShot(true);
         connect(&timer, &QTimer::timeout, this, &Private::advance);
-        QSettings settings;
+        PresenterSettings settings;
         musicBrainz = settings.value("catalog/musicBrainz", false).toBool();
         provider = qBound(0, settings.value("catalog/provider", 0).toInt(), int(Local));
         model = settings.value("catalog/model", models[provider]).toString().trimmed();
@@ -351,6 +352,7 @@ public:
         bool force;
         Step step = SearchRecording;
         QStringList fields;
+        QElapsedTimer waitingForDuration;
     };
 
     Encyclopedia *q;
@@ -479,6 +481,23 @@ public:
         updateStatus();
     }
 
+    bool updateQueuedTrack(const Track &track, bool force) {
+        const auto key = identity(track, 3);
+        for (auto &job : queue) {
+            if (identity(job.track, 3) != key) continue;
+            if (force && job.step != Done) job.force = true;
+            if (job.step == SearchRecording && track.durationMs > 0) {
+                job.track.durationMs = track.durationMs;
+                if (job.waitingForDuration.isValid()) {
+                    job.waitingForDuration.invalidate();
+                    if (&job == &queue.first() && !active) timer.start(0);
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
     void enqueue(const Track &track, bool force) {
         if (restoring || !ready || !track.valid()) return;
         if (track.artist.trimmed().isEmpty()) {
@@ -489,14 +508,11 @@ public:
             if (force) record("Enable MusicBrainz or choose an AI provider in Settings first.", true);
             return;
         }
-        const auto key = identity(track, 3);
-        for (auto &job : queue) {
-            if (identity(job.track, 3) == key) {
-                if (force && job.step != Done) job.force = true;
-                return;
-            }
-        }
-        queue.append(Job{track, force, SearchRecording, {}});
+        if (updateQueuedTrack(track, force)) return;
+        Job job{track, force, SearchRecording, {}, {}};
+        if (musicBrainz && track.source == "YouTube Music" && track.durationMs <= 0)
+            job.waitingForDuration.start();
+        queue.append(job);
         if (!active && !timer.isActive()) timer.start(0);
     }
 
@@ -529,7 +545,7 @@ public:
         const auto &job = queue.first();
         if (job.step != AskProvider) {
             request.setRawHeader("User-Agent",
-                "PrettyPresenter/0.2.0 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
+                "PrettyPresenter/0.3.0 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
             sinceMusicBrainz.start();
         }
         current = job.step == SearchRecording ? "Looking up a recording on MusicBrainz." :
@@ -575,6 +591,15 @@ public:
             auto id = page.artist.value("musicbrainz");
             if (musicBrainz && (search || !QUuid(id).isNull()) &&
                 (job.force || (next >= 0 && next <= QDateTime::currentSecsSinceEpoch()))) {
+                // YouTube Music can change the title before the playback bar catches up.
+                // A stream without a duration can still be matched by title and credits.
+                if (search && job.waitingForDuration.isValid()) {
+                    const auto remaining = 2000 - job.waitingForDuration.elapsed();
+                    if (remaining > 0) {
+                        timer.start(int(remaining));
+                        return;
+                    }
+                }
                 const auto elapsed = sinceMusicBrainz.isValid() ? sinceMusicBrainz.elapsed() : 1100;
                 if (elapsed < 1100) {
                     timer.start(int(1100 - elapsed));
@@ -689,6 +714,11 @@ void Encyclopedia::refresh(const Track &track) {
     d->enqueue(track, true);
 }
 
+void Encyclopedia::updateDuration(const Track &track) {
+    if (track.durationMs > 0 && !d->queue.isEmpty())
+        d->updateQueuedTrack(track, false);
+}
+
 QWidget *Encyclopedia::settingsWidget() {
     auto *scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
@@ -778,7 +808,7 @@ QWidget *Encyclopedia::settingsWidget() {
         d->port = port->value();
         d->dailyLimit = limit->value();
         d->musicBrainz = musicBrainz->isChecked();
-        QSettings settings;
+        PresenterSettings settings;
         settings.setValue("catalog/musicBrainz", d->musicBrainz);
         settings.setValue("catalog/provider", d->provider);
         settings.setValue("catalog/model", d->model);
@@ -884,6 +914,21 @@ void Encyclopedia::edit(const Track &track) {
     addRow("genre", "Recording genre");
     addRow("year", "First release year");
     addRow("albumYear", "Album year");
+    if (auto *album = content->findChild<QLineEdit *>("albumYear")) {
+        auto *recording = content->findChild<QLineEdit *>("year");
+        // A placeholder never changes the text, checks Keep or becomes a saved edit.
+        auto showOtherYear = [](QLineEdit *source, QLineEdit *target) {
+            auto update = [target](const QString &text) {
+                target->setPlaceholderText(dateYear(text.trimmed()));
+            };
+            update(source->text());
+            QObject::connect(source, &QLineEdit::textChanged, target, update);
+        };
+        showOtherYear(recording, album);
+        showOtherYear(album, recording);
+        form->addRow(description("A blank year shows the other release year as a hint. "
+                                 "Saving leaves the missing year blank."));
+    }
     addRow("coverUrl", "Album cover URL");
     addRow("country", "Artist’s country");
     addRow("formed", "Year formed");

@@ -9,7 +9,9 @@ import shutil
 import tempfile
 
 
-HOST = "org.prettyapps.presenter"
+HOST = "prettypresenterbridge"
+PREVIOUS_HOST = "org.prettyapps.presenter"
+DESCRIPTION = "Pretty Presenter browser connection"
 SOURCE = Path(__file__).resolve().parent / "extension" / "addon"
 ROOT = Path.home() / ".local/share/prettypresenter"
 ADDON = ROOT / "extension/addon"
@@ -35,22 +37,27 @@ def save(path, data, mode=0o600):
             temporary.unlink(missing_ok=True)
 
 
-def owned(path):
-    if not path.exists():
+def owned(path, expected=None):
+    if path.is_symlink() or not path.is_file():
         return False
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return isinstance(manifest, dict) and manifest.get("path") == str(LAUNCHER)
+    if expected is not None:
+        return manifest == expected
+    return (isinstance(manifest, dict) and manifest.get("name") == path.stem
+            and manifest.get("path") == str(LAUNCHER) and manifest.get("type") == "stdio"
+            and manifest.get("description") == DESCRIPTION)
 
 
 def remove():
     for folder in DIRECTORIES.values():
-        manifest = folder / (HOST + ".json")
-        if owned(manifest):
-            manifest.unlink()
-            print("Removed", manifest)
+        for name in (HOST, PREVIOUS_HOST):
+            manifest = folder / (name + ".json")
+            if owned(manifest):
+                manifest.unlink()
+                print("Removed", manifest)
     LAUNCHER.unlink(missing_ok=True)
     for file in SOURCE.iterdir():
         (ADDON / file.name).unlink(missing_ok=True)
@@ -75,12 +82,12 @@ def main():
     if not (ADDON / "manifest.json").is_file():
         parser.error("Run this script with the argument 'addon' first.")
     destination = DIRECTORIES[args.action] / (HOST + ".json")
-    if destination.exists() and not owned(destination):
-        parser.error(f"Another browser connection uses {destination}. Remove it before registering this one.")
+    if destination.is_symlink() or (destination.exists() and not owned(destination)):
+        parser.error(f"Another browser connection uses {destination}. Check that file before registering Pretty Presenter.")
     flatpak = shutil.which("flatpak")
     if not flatpak:
         parser.error("Run this script from a terminal on the Linux desktop where you installed Flatpak.")
-    manifest = {"name": HOST, "description": "Pretty Presenter browser connection",
+    manifest = {"name": HOST, "description": DESCRIPTION,
                 "path": str(LAUNCHER), "type": "stdio"}
     if args.action == "firefox":
         extension = json.loads((SOURCE / "manifest.json").read_text(encoding="utf-8"))
@@ -95,6 +102,13 @@ def main():
     save(LAUNCHER, command.encode(), 0o700)
     save(destination, (json.dumps(manifest, indent=2) + "\n").encode())
     print("Saved the browser connection settings in", destination)
+    previous = destination.with_name(PREVIOUS_HOST + ".json")
+    if owned(previous, {**manifest, "name": PREVIOUS_HOST}):
+        try:
+            previous.unlink()
+            print("Removed the old registration at", previous)
+        except OSError as error:
+            print("Could not remove the old registration at", previous, error)
 
 
 if __name__ == "__main__":

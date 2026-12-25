@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 root=$PWD
-version=0.2.0
+version=0.3.0
 export PATH="/usr/local/bin:/usr/local/sbin:/usr/X11R6/bin:$PATH"
 
 case "$*" in
@@ -146,6 +146,19 @@ done
 grep -Fx 'Exec=prettypresenter' "$share/applications/prettypresenter.desktop"
 cmp "$share/icons/hicolor/512x512/apps/prettypresenter.png" "$root/assets/presenter.png"
 dbus-run-session -- /usr/local/bin/prettypresenter --smoke-test
+/usr/local/bin/prettypresenterbridge --register firefox
+hosts="$HOME/.mozilla/native-messaging-hosts"
+current="$hosts/prettypresenterbridge.json"
+previous="$hosts/org.prettyapps.presenter.json"
+grep -F '"name": "prettypresenterbridge"' "$current"
+sed 's/"name": "prettypresenterbridge"/"name": "org.prettyapps.presenter"/' "$current" > "$previous"
+rm "$current"
+/usr/local/bin/prettypresenterbridge --register firefox
+test ! -e "$previous"
+grep -F '/usr/local/bin/prettypresenterbridge' "$current"
+echo '{"name":"org.prettyapps.presenter","path":"/elsewhere"}' > "$previous"
+/usr/local/bin/prettypresenterbridge --register firefox
+grep -F '/elsewhere' "$previous"
 install -m 755 "$root/checks/players_test" "$work/players_test"
 dbus-run-session -- "$work/players_test" --bridge /usr/local/bin/prettypresenterbridge
 case "$2" in

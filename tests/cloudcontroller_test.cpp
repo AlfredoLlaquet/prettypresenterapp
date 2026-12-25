@@ -12,7 +12,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
-#include <QSettings>
+#include "storage.h"
 #include <QSpinBox>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -107,10 +107,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QTemporaryDir folder;
     CHECK(folder.isValid());
-    QSettings::setDefaultFormat(QSettings::IniFormat);
-    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.path());
-    app.setOrganizationName("Pretty Presenter Tests");
-    app.setApplicationName("Simulated Drive");
+    Storage::useTestDirectory(folder.path());
     const auto path = folder.filePath("music.sqlite");
     SimulatedDrive drive;
     auto run = [&](const Request &request) { return drive.run(request); };
@@ -149,11 +146,11 @@ int main(int argc, char **argv)
         connect->click();
         CHECK(!connect->isEnabled() && !name->isEnabled());
         CHECK(waitFor([&] { return button(page.get(), "Create folder") != nullptr; }));
-        CHECK(!QSettings().value("cloud/connected", false).toBool());
+        CHECK(!PresenterSettings().value("cloud/connected", false).toBool());
         drive.response = Result::Success;
         button(page.get(), "Create folder")->click();
         CHECK(waitFor([&] { return sync->isEnabled(); }));
-        CHECK(QSettings().value("cloud/folderIdentity").toString() == "folder");
+        CHECK(PresenterSettings().value("cloud/folderIdentity").toString() == "folder");
         CHECK(status->text().contains("listener@example.test") && status->text().contains("42 MB"));
         CHECK(log->toPlainText().contains("Inspecting the music database.") && drive.calls == 2);
 
@@ -199,7 +196,7 @@ int main(int argc, char **argv)
         page->show();
         controller.start();
         CHECK(waitFor([&] { return connect->isEnabled(); }));
-        CHECK(drive.automatic == 5 && !QSettings().contains("cloud/identity"));
+        CHECK(drive.automatic == 5 && !PresenterSettings().contains("cloud/identity"));
         bool allow = false;
         int stops = 0, resumes = 0, replaced = 0;
         QObject::connect(&controller, &CloudController::prepareReplacement, [&](bool *ready) {
@@ -244,7 +241,7 @@ int main(int argc, char **argv)
             } else {
                 CHECK(waitFor([&] { return sync->isEnabled(); }));
                 disconnect->click();
-                CHECK(!QSettings().contains("cloud/folderIdentity"));
+                CHECK(!PresenterSettings().contains("cloud/folderIdentity"));
             }
         }
         CHECK(stops == 2 && resumes == 2 && replaced == 1 && drive.prepared == 1 && !drive.invalid);
@@ -260,7 +257,7 @@ int main(int argc, char **argv)
         button(page.get(), "Merge both databases")->click();
         CHECK(waitFor([&] { return sync->isEnabled(); }));
         CHECK(page->findChild<QLabel *>("cloudStatus")->text().contains("Retry in"));
-        CHECK(!QSettings().value("cloud/lastSuccess").toDateTime().isValid());
+        CHECK(!PresenterSettings().value("cloud/lastSuccess").toDateTime().isValid());
         controller.shutdown();
     }
     {
@@ -270,13 +267,13 @@ int main(int argc, char **argv)
         std::unique_ptr<QWidget> page(controller.settingsWidget());
         controller.start();
         CHECK(waitFor([&] { return button(page.get(), "Synchronize Now")->isEnabled(); }));
-        CHECK(QSettings().value("cloud/lastSuccess").toDateTime().isValid());
+        CHECK(PresenterSettings().value("cloud/lastSuccess").toDateTime().isValid());
         CHECK(drive.automatic == 6 && !drive.invalid);
         controller.shutdown();
     }
     // Review a saved conflict even after disconnecting. Exercise the dialog
     // against two independently edited, temporary SQLite databases.
-    QSettings().remove("cloud");
+    PresenterSettings().remove("cloud");
     {
         auto local = QSqlDatabase::addDatabase("QSQLITE");
         auto remote = QSqlDatabase::addDatabase("QSQLITE", "other-computer");

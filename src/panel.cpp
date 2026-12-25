@@ -5,6 +5,8 @@
 
 #include <QApplication>
 #include <QCloseEvent>
+#include <QFontMetricsF>
+#include <QHelpEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -15,13 +17,16 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QResizeEvent>
+#include <QToolTip>
 #include <QWindow>
 #include <algorithm>
+#include <array>
+#include <cmath>
 
 namespace {
 const QStringList fields = {"Cover", "Status", "Song", "Artist", "Album", "Genre", "Year",
     "Country", "Progress", "Time", "Controls", "Plays", "Previous play", "Biography",
-    "First play", "Artist time", "Rank", "Player", "Album year", "Formed", "Related artists"};
+    "First play", "Artist time", "Player", "Album year", "Formed", "Related artists"};
 
 QString clockText(qint64 milliseconds)
 {
@@ -32,6 +37,76 @@ QString clockText(qint64 milliseconds)
 QString dateText(const QDateTime &date)
 {
     return QLocale().toString(date.toLocalTime(), QLocale::ShortFormat);
+}
+
+bool wraps(const Element &e)
+{
+    return e.name == "Biography" || e.name == "Related artists";
+}
+
+int alignment(const Element &e)
+{
+    const int horizontal = e.center ? Qt::AlignHCenter : Qt::AlignLeft;
+    return horizontal | (wraps(e) ? int(Qt::AlignTop) | Qt::TextWordWrap : int(Qt::AlignVCenter));
+}
+
+bool inTimeRow(const QString &name)
+{
+    return name == "Time" || name == "Year" || name == "Genre";
+}
+
+bool besideCover(const QString &name)
+{
+    return name == "Status" || name == "Song" || name == "Artist" || name == "Album" ||
+           name == "Plays" || name == "Progress";
+}
+
+QFont labelFont(const Element &e, bool automatic)
+{
+    QFont font = e.font;
+    // Measure and draw the changing digits with the same independent advances.
+    if (automatic && (e.name == "Time" || e.name == "Year")) font.setKerning(false);
+    return font;
+}
+
+using DigitWidths = std::array<qreal, 10>;
+DigitWidths digitWidths(const QFontMetricsF &metrics)
+{
+    DigitWidths widths;
+    for (int i = 0; i < 10; ++i) widths[i] = metrics.horizontalAdvance(QString::number(i));
+    return widths;
+}
+
+// For each possible first digit below the limit, the remaining digits can
+// all be the widest digit. This also covers recordings lasting many hours.
+qreal widestMinutes(qint64 limit, const DigitWidths &widths)
+{
+    const auto digits = QString::number(limit);
+    const auto widest = *std::max_element(widths.begin(), widths.end());
+    qreal best = widths[0], prefix = 0;
+    if (digits.size() > 1)
+        best = *std::max_element(widths.begin()+1, widths.end()) + (digits.size()-2)*widest;
+    for (int i = 0; i < digits.size(); ++i) {
+        int next = digits[i].digitValue();
+        for (int k = i == 0 ? 1 : 0; k < next; ++k)
+            best = qMax(best, prefix + widths[k] + (digits.size()-i-1)*widest);
+        prefix += widths[next];
+    }
+    return qMax(best, prefix);
+}
+
+qreal widestElapsed(qint64 seconds, const DigitWidths &widths)
+{
+    const auto minutes = seconds / 60;
+    qreal lastMinute = 0;
+    for (const auto digit : QString::number(minutes)) lastMinute += widths[digit.digitValue()];
+    qreal lastSeconds = 0, anySeconds = 0;
+    for (int i = 0; i < 60; ++i) {
+        anySeconds = qMax(anySeconds, widths[i/10] + widths[i%10]);
+        if (i == seconds % 60) lastSeconds = anySeconds;
+    }
+    const auto last = lastMinute + lastSeconds;
+    return minutes ? qMax(last, widestMinutes(minutes - 1, widths) + anySeconds) : last;
 }
 
 void drawControls(QPainter &p, const QRect &box, bool playing, QColor color)
@@ -61,7 +136,10 @@ QStringList Design::presets()
     return {"Short banner", "Wide banner", "Square", "Detailed"};
 }
 
-Design Design::preset(int index)
+namespace {
+// Keep this description of the 0.2.0 layouts intact. Those settings did not
+// record whether the active layout still matched a built-in one.
+Design originalLayout(int index)
 {
     Design d;
     const auto set = [&](QString name, int x, int y, int w, int h, int font = 13, bool bold = false, bool center = false) {
@@ -112,7 +190,6 @@ Design Design::preset(int index)
         if (index == 3) {
             set("Country", 3, 172, 216, 22, 14, true);
             set("Formed", 226, 172, 142, 22, 13);
-            set("Rank", 372, 172, 167, 22, 13);
             set("Biography", 3, 201, 536, 95, 14);
             set("Previous play", 3, 301, 269, 22, 13);
             set("First play", 273, 301, 266, 22, 13);
@@ -123,25 +200,96 @@ Design Design::preset(int index)
     return d;
 }
 
-QByteArray Design::serialize() const
+QJsonObject description(const Design &layout)
 {
-    QJsonArray fields;
-    for (const auto &e : elements) {
-        fields.append(QJsonObject{{"name", e.name}, {"x", e.box.x()}, {"y", e.box.y()},
+    QJsonArray items;
+    for (const auto &e : layout.elements) {
+        items.append(QJsonObject{{"name", e.name}, {"x", e.box.x()}, {"y", e.box.y()},
             {"w", e.box.width()}, {"h", e.box.height()}, {"visible", e.visible},
             {"font", e.font.toString()}, {"ink", e.ink.isValid() ? e.ink.name() : QString()},
             {"center", e.center}});
     }
-    return QJsonDocument(QJsonObject{{"width", size.width()}, {"height", size.height()},
-        {"margin", margin}, {"opacity", opacity}, {"adapt", adapt}, {"accent", accent.name()},
-        {"background", background.name()}, {"fields", fields}}).toJson(QJsonDocument::Compact);
+    return QJsonObject{{"width", layout.size.width()}, {"height", layout.size.height()},
+        {"margin", layout.margin}, {"opacity", layout.opacity}, {"adapt", layout.adapt},
+        {"accent", layout.accent.name()}, {"background", layout.background.name()}, {"fields", items}};
 }
 
-Design Design::read(const QByteArray &data)
+QJsonObject legacyDescription(int index, bool reopened)
+{
+    Design old = originalLayout(index);
+    Element retired;
+    retired.name = "Rank";
+    retired.font.setPixelSize(13);
+    retired.box = QRectF(.1, .4, .8, .2);
+    if (index == 3) {
+        retired.visible = true;
+        retired.font.setBold(false);
+        retired.box = QRectF(372./542, 172./352, 167./542, 22./352);
+    }
+    old.elements.insert(16, retired);
+    if (reopened) {
+        // 0.2.0 clipped each rectangle to the panel on loading. Subtracting
+        // the edges can change the last decimal place of a stored width.
+        for (auto &item : old.elements) {
+            item.box = item.box.intersected(QRectF(0,0,1,1));
+            item.font.fromString(item.font.toString());
+        }
+    }
+    return description(old);
+}
+}
+
+Design Design::preset(int index)
+{
+    Design d = originalLayout(index);
+    d.originalPreset = index;
+    if (index == 3) {
+        d.automaticDetails = true;
+        d.elements[fields.indexOf("Country")].box = QRectF(3./542, 172./352, 319./542, 22./352);
+        d.elements[fields.indexOf("Formed")].box = QRectF(329./542, 172./352, 210./542, 22./352);
+    }
+    return d;
+}
+
+QByteArray Design::serializeSaved() const
+{
+    auto obj = description(*this);
+    obj["automaticDetails"] = automaticDetails;
+    return QJsonDocument(obj).toJson(QJsonDocument::Compact);
+}
+
+QByteArray Design::serialize() const
+{
+    // Only the active, unchanged layout follows a preset across updates.
+    // Named copies always store all the fields, even when saved unedited.
+    const auto snapshot = serializeSaved();
+    if (originalPreset >= 0 && snapshot == preset(originalPreset).serializeSaved())
+        return QJsonDocument(QJsonObject{{"defaultLayout", presets().at(originalPreset)}})
+            .toJson(QJsonDocument::Compact);
+    return snapshot;
+}
+
+Design Design::readCurrent(const QByteArray &data, const QVariantMap &saved)
+{
+    if (data.isEmpty()) return preset(1);
+    const auto obj = QJsonDocument::fromJson(data).object();
+    int index = presets().indexOf(obj.value("defaultLayout").toString());
+    if (index >= 0 && obj.size() == 1) return preset(index);
+    if (!obj.contains("automaticDetails") && obj.contains("fields")) {
+        for (const QVariant &copy : saved)
+            if (QJsonDocument::fromJson(copy.toByteArray()).object() == obj) return readSaved(data);
+        for (int i = 0; i < 4; ++i)
+            if (obj == legacyDescription(i, false) || obj == legacyDescription(i, true)) return preset(i);
+    }
+    return readSaved(data);
+}
+
+Design Design::readSaved(const QByteArray &data)
 {
     const auto obj = QJsonDocument::fromJson(data).object();
-    Design d = preset(1);
+    Design d = originalLayout(1);
     if (!obj.contains("fields")) return d;
+    d.automaticDetails = obj.value("automaticDetails").toBool();
     d.size = QSize(qBound(180, obj["width"].toInt(570), 8192), qBound(55, obj["height"].toInt(182), 8192));
     d.margin = qBound(0, obj["margin"].toInt(14), 24);
     d.opacity = qBound(10, obj["opacity"].toInt(98), 100);
@@ -155,8 +303,8 @@ Design Design::read(const QByteArray &data)
         int i = fields.indexOf(o["name"].toString());
         if (i < 0) continue;
         auto &e = d.elements[i];
-        e.box = QRectF(o["x"].toDouble(),o["y"].toDouble(),o["w"].toDouble(),o["h"].toDouble())
-                  .intersected(QRectF(0,0,1,1));
+        e.box = QRectF(o["x"].toDouble(),o["y"].toDouble(),o["w"].toDouble(),o["h"].toDouble());
+        if (!QRectF(0,0,1,1).contains(e.box)) e.box = e.box.intersected(QRectF(0,0,1,1));
         if (e.box.isEmpty()) continue;
         e.visible = o["visible"].toBool();
         e.font.fromString(o["font"].toString());
@@ -172,6 +320,8 @@ Panel::Panel() : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDro
     setWindowTitle("Pretty Presenter");
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
+    setAttribute(Qt::WA_AlwaysShowToolTips);
+    connect(this, &Panel::changed, this, &Panel::dismissChangedHint);
     setMinimumSize(180,55);
     setMouseTracking(true);
     setDesign(Design::preset(1));
@@ -224,6 +374,7 @@ void Panel::present(const Track &song, const Info &details, const Stats &listeni
     track = song;
     info = details;
     stats = listening;
+    dismissChangedHint();
     setAccessibleName(song.valid() ? QString("%1 by %2").arg(song.title,song.artist) : "Pretty Presenter");
     update();
 }
@@ -259,8 +410,8 @@ QString Panel::caption(const QString &name) const
     if (name == "Player") return track.source;
     if (name == "Genre") return info.genre;
     if (name == "Country") return info.country;
-    if (name == "Year") return info.year;
-    if (name == "Album year" && !info.albumYear.isEmpty()) return "Album released in " + info.albumYear;
+    if (name == "Year") return info.displayYear();
+    if (name == "Album year" && !info.displayAlbumYear().isEmpty()) return "Album released in " + info.displayAlbumYear();
     if (name == "Formed" && !info.formed.isEmpty()) return "Formed in " + info.formed;
     if (name == "Related artists") return info.related;
     if (name == "Biography") return info.biography.isEmpty() ? "Open Settings to look up music or enter your own notes." : info.biography;
@@ -269,7 +420,6 @@ QString Panel::caption(const QString &name) const
     if (name == "First play" && stats.first.isValid()) return "First played " + dateText(stats.first);
     if (name == "Artist time" && !track.artist.isEmpty())
         return QString("Artist total   %1 h %2 min").arg(stats.artistMs/3600000).arg(stats.artistMs/60000%60);
-    if (name == "Rank" && stats.rank) return QString("Artist rank   #%1").arg(stats.rank);
     return {};
 }
 
@@ -279,14 +429,161 @@ QRect Panel::workspace() const
     return rect().adjusted(m,m,-m,-m);
 }
 
-QRect Panel::box(const Element &e) const
+QRect Panel::proportionalBox(const Element &e) const
 {
     auto bounds = workspace();
     return QRectF(bounds.x()+e.box.x()*bounds.width(),bounds.y()+e.box.y()*bounds.height(),
                   e.box.width()*bounds.width(),e.box.height()*bounds.height()).toRect();
 }
 
+int Panel::timeWidth(const QFont &font) const
+{
+    const bool durationKnown = track.durationMs > 0;
+    qint64 seconds = track.durationMs / 1000;
+    if (!durationKnown) {
+        // A live stream has no duration. Reserve the current number of minute
+        // digits until the clock actually needs another one.
+        qint64 nextMinute = 10;
+        while (nextMinute <= track.positionMs / 60000) nextMinute *= 10;
+        seconds = nextMinute * 60 - 1;
+    }
+    const auto key = durationKnown ? seconds + 1 : -seconds;
+    if (key != measuredSeconds || font != measuredFont || logicalDpiY() != measuredDpi) {
+        measuredSeconds = key;
+        measuredDpi = logicalDpiY();
+        measuredFont = font;
+        const QFontMetricsF metrics(font, this);
+        const auto suffix = durationKnown ? " / " + clockText(track.durationMs) : QString();
+        measuredWidth = int(std::ceil(widestElapsed(seconds, digitWidths(metrics)) +
+                            metrics.horizontalAdvance(":" + suffix)));
+    }
+    return measuredWidth;
+}
+
+QRect Panel::detailsBox(const Element &e, bool showEmpty) const
+{
+    const auto field = [&](const QString &name) -> const Element & {
+        return design.elements.at(fields.indexOf(name));
+    };
+    const auto &controls = field("Controls");
+    const auto buttons = fieldBox(controls);
+    const int gap = 6;
+    int x = controls.visible && (showEmpty || (track.valid() && !pinned))
+            ? buttons.right() + 1 + gap : buttons.left();
+    const int end = workspace().right() - 1;
+    for (const auto *name : {"Time", "Year", "Genre"}) {
+        const auto &part = field(name);
+        const auto text = caption(name);
+        if (!part.visible || (text.isEmpty() && !showEmpty)) continue;
+        const auto font = labelFont(part, true);
+        int width = qMax(0, end - x);
+        if (part.name == "Time") {
+            width = qMin(width, text.isEmpty() ? QFontMetrics(font, this).horizontalAdvance(part.name)
+                                               : timeWidth(font));
+        } else if (part.name == "Year") {
+            const auto digits = digitWidths(QFontMetricsF(font, this));
+            width = qMin(width, int(std::ceil(4 * *std::max_element(digits.begin(), digits.end()))));
+        }
+        if (part.name == e.name) {
+            auto r = proportionalBox(part);
+            r.setX(x);
+            r.setWidth(width);
+            return r;
+        }
+        x += width + gap;
+    }
+    return {};
+}
+
+QRect Panel::fieldBox(const Element &e, bool showEmpty) const
+{
+    auto r = proportionalBox(e);
+    if (!design.automaticDetails || !e.visible) return r;
+    if (inTimeRow(e.name)) return detailsBox(e, editing || showEmpty);
+    // Keep the artwork and playback buttons at their usual width so the
+    // genre receives the extra space, even when widening a smaller panel.
+    // Only shrink the left column once the time and year need that space.
+    const auto bounds = workspace();
+    if (e.name == "Cover" || e.name == "Controls" || besideCover(e.name)) {
+        const int reference = qRound(542 * qMin(1., bounds.width()/420.));
+        const int extra = bounds.width() - reference;
+        const int x = bounds.x() + qRound(e.box.x()*reference);
+        const int width = qRound(e.box.width()*reference);
+        r.moveLeft(e.name == "Plays" ? x + extra : x);
+        r.setWidth(besideCover(e.name) && e.name != "Plays" ? width + extra : width);
+    }
+    return r;
+}
+
+void Panel::startMovingField(int index)
+{
+    if (!design.automaticDetails) return;
+    const auto &name = design.elements.at(index).name;
+    if (!besideCover(name) && !inTimeRow(name) && name != "Cover" && name != "Controls") return;
+    // Start manual positioning from the rectangles that are actually on
+    // screen. Merely changing a font, color or visibility keeps the row live.
+    const auto bounds = workspace();
+    auto manual = design.elements;
+    for (auto &item : manual) {
+        if (!item.visible) continue;
+        const auto r = fieldBox(item, true);
+        if (r.isEmpty() || r == proportionalBox(item)) continue;
+        item.box = QRectF(double(r.x()-bounds.x())/bounds.width(), double(r.y()-bounds.y())/bounds.height(),
+                          double(r.width())/bounds.width(), double(r.height())/bounds.height());
+    }
+    design.elements = manual;
+    design.automaticDetails = false;
+}
+
 QRect Panel::menuButton() const { return QRect(width()-36, 7, 30, 28); }
+
+QString Panel::clippedLabel(QPoint position, QRect *bounds) const
+{
+    if (menuButton().contains(position)) return {};
+    for (auto it = design.elements.crbegin(); it != design.elements.crend(); ++it) {
+        const auto &e = *it;
+        if (!e.visible) continue;
+        const auto r = fieldBox(e);
+        if (!r.contains(position)) continue;
+        const auto text = caption(e.name);
+        if (text.isEmpty()) continue;
+        const QFontMetrics metrics(labelFont(e, design.automaticDetails), this);
+        const auto needed = metrics.boundingRect(r, alignment(e), text);
+        if (needed.height() <= r.height() && needed.width() <= r.width() &&
+            (wraps(e) || metrics.elidedText(text, Qt::ElideRight, r.width()) == text)) return {};
+        if (bounds) *bounds = r;
+        // Rich text lets Qt wrap the hint. Song metadata must remain literal.
+        return "<div>" + text.toHtmlEscaped().replace('\n', "<br>") + "</div>";
+    }
+    return {};
+}
+
+void Panel::dismissChangedHint()
+{
+    if (activeHint.isEmpty()) return;
+    if (QToolTip::isVisible() && QToolTip::text() == activeHint) {
+        if (clippedLabel(hintPoint) == activeHint) return;
+        QToolTip::hideText();
+    }
+    activeHint.clear();
+}
+
+bool Panel::event(QEvent *event)
+{
+    if (event->type() != QEvent::ToolTip) return QWidget::event(event);
+    auto *help = static_cast<QHelpEvent *>(event);
+    hintPoint = help->pos();
+    QRect bounds;
+    activeHint = clippedLabel(hintPoint, &bounds);
+    if (activeHint.isEmpty()) {
+        QToolTip::hideText();
+        event->ignore();
+    } else {
+        event->accept();
+        QToolTip::showText(help->globalPos(), activeHint, this, bounds);
+    }
+    return true;
+}
 
 void Panel::paintEvent(QPaintEvent *)
 {
@@ -316,12 +613,13 @@ void Panel::paintEvent(QPaintEvent *)
     for (int i=0; i<design.elements.size();++i) {
         const auto &e = design.elements[i];
         if (!e.visible) continue;
+        auto r = fieldBox(e);
+        if (r.isEmpty()) continue;
         p.save();
-        auto r = box(e);
         p.setClipRect(r);
         auto ink = e.ink.isValid() ? e.ink : (e.name=="Status" || e.name=="Artist") ? accent
                     : (e.name=="Song" || e.name=="Biography" || e.name=="Controls") ? foreground : muted;
-        p.setFont(e.font);
+        p.setFont(labelFont(e, design.automaticDetails));
         if (e.name == "Cover") {
             const auto &source = cover.isNull() ? mascot : cover;
             auto size = source.size().scaled(r.size(),Qt::KeepAspectRatio);
@@ -348,11 +646,8 @@ void Panel::paintEvent(QPaintEvent *)
             auto text = caption(e.name);
             if (editing && text.isEmpty()) text = e.name;
             p.setPen(ink);
-            int align = e.center ? Qt::AlignHCenter : Qt::AlignLeft;
-            if (e.name == "Biography" || e.name == "Related artists")
-                p.drawText(r, align|Qt::AlignTop|Qt::TextWordWrap,text);
-            else
-                p.drawText(r,align|Qt::AlignVCenter,p.fontMetrics().elidedText(text,Qt::ElideRight,r.width()));
+            if (!wraps(e)) text = p.fontMetrics().elidedText(text,Qt::ElideRight,r.width());
+            p.drawText(r,alignment(e),text);
         }
         p.restore();
         if (editing) {
@@ -398,10 +693,10 @@ void Panel::mousePressEvent(QMouseEvent *ev)
     if (edges && !locked && windowHandle() && windowHandle()->startSystemResize(edges)) return;
     for (int i=design.elements.size()-1;i>=0;--i) {
         auto &e = design.elements[i];
-        if (!e.visible || !box(e).contains(pos)) continue;
+        if (!e.visible || !fieldBox(e).contains(pos)) continue;
         if (editing) {
             selection = moving = i;
-            startBox = box(e);
+            startBox = fieldBox(e);
             resizing = (startBox.bottomRight()-pos).manhattanLength() < 22;
             origin = pos;
             emit changed();
@@ -409,7 +704,8 @@ void Panel::mousePressEvent(QMouseEvent *ev)
             return;
         }
         if (e.name=="Controls" && !pinned && track.valid()) {
-            int k = (pos.x()-box(e).x())*3/qMax(1,box(e).width());
+            const auto buttons = fieldBox(e);
+            int k = (pos.x()-buttons.x())*3/qMax(1,buttons.width());
             emit command(k==0?"Previous":k==1?"PlayPause":"Next");
             return;
         }
@@ -431,6 +727,9 @@ void Panel::mouseMoveEvent(QMouseEvent *ev)
             r.moveLeft(qBound(bounds.left(),r.left()+delta.x(),qMax(bounds.left(),bounds.right()-r.width()+1)));
             r.moveTop(qBound(bounds.top(),r.top()+delta.y(),qMax(bounds.top(),bounds.bottom()-r.height()+1)));
         }
+        if (r == startBox && design.automaticDetails &&
+            fieldBox(design.elements.at(moving)) == startBox) return;
+        startMovingField(moving);
         design.elements[moving].box = QRectF(double(r.x()-bounds.x())/bounds.width(),
             double(r.y()-bounds.y())/bounds.height(),double(r.width())/bounds.width(),double(r.height())/bounds.height());
         emit changed();

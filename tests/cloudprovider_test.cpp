@@ -213,6 +213,8 @@ int main(int argc, char **argv)
     CHECK(writeFile(helper, R"shell(#!/bin/sh
 set -eu
 cd "${0%/*}"
+test "$PROTON_DRIVE_CACHE_DIR" = "${0%/tools/*}/cache/proton-drive"
+test -d "$PROTON_DRIVE_CACHE_DIR"
 test "$1" = filesystem
 case "$2" in
   info)

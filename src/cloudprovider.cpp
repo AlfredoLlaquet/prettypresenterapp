@@ -81,7 +81,13 @@ bool Provider::cancelled() const
 bool Provider::proton(QStringList arguments, QJsonDocument &result, bool login)
 {
     if (cancelled()) return fail("The transfer was canceled.");
+    const auto cache = QDir(dataRoot()).filePath("prettypresenter/cache/proton-drive");
+    if (!QDir::isAbsolutePath(cache) || !QDir().mkpath(cache))
+        return fail("Cannot open the Proton Drive cache folder at " + cache + ".");
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("PROTON_DRIVE_CACHE_DIR", QDir::toNativeSeparators(cache));
     QProcess process;
+    process.setProcessEnvironment(environment);
     process.setStandardInputFile(QProcess::nullDevice());
     process.setStandardErrorFile(QProcess::nullDevice());
     process.start(tool_, arguments << "--json");

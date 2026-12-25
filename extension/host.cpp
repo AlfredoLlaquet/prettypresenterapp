@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -20,8 +22,33 @@
 #endif
 
 namespace {
-const auto hostName = QStringLiteral("org.prettyapps.presenter");
+const auto hostName = QStringLiteral("prettypresenterbridge");
+const auto previousName = QStringLiteral("org.prettyapps.presenter");
 const auto firefoxId = QStringLiteral("presenter@thecrumbs.org");
+
+// Check the browser, program and extension before retiring an older registration.
+// Only a new registration may replace a changed Chromium extension identifier.
+bool matchesRegistration(const QString &path, QJsonObject expected, bool replaceIdentifier)
+{
+    QFileInfo info(path);
+    QFile file(path);
+    if (info.isSymLink() || !info.isFile() || info.size() > 65536 || !file.open(QIODevice::ReadOnly))
+        return false;
+    const auto saved = QJsonDocument::fromJson(file.readAll()).object();
+#ifdef Q_OS_WIN
+    const auto savedPath = saved.value("path").toString();
+    if (expected.value("path").toString().compare(savedPath, Qt::CaseInsensitive) == 0)
+        expected["path"] = savedPath;
+#endif
+    if (replaceIdentifier && expected.contains("allowed_origins")) {
+        const auto origins = saved.value("allowed_origins").toArray();
+        if (origins.size() != 1 ||
+            !QRegularExpression("^chrome-extension://[a-p]{32}/$").match(origins.first().toString()).hasMatch())
+            return false;
+        expected["allowed_origins"] = origins;
+    }
+    return saved == expected;
+}
 
 int registerBrowser(const QStringList &arguments)
 {
@@ -47,8 +74,14 @@ int registerBrowser(const QStringList &arguments)
         manifest["allowed_origins"] = QJsonArray{"chrome-extension://" + identifier + "/"};
 
 #ifdef Q_OS_WIN
-    const auto location = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-                          + "/" + browser;
+    const auto location = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                          + "/prettypresenter/browser/" + browser;
+    const auto previousFolder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+                                + "/" + browser;
+    const auto registryFolder = QStringLiteral("HKEY_CURRENT_USER\\Software\\") +
+                                (firefox ? "Mozilla" : chromium ? "Chromium" : "Google\\Chrome") +
+                                "\\NativeMessagingHosts";
+    QSettings registrations(registryFolder, QSettings::NativeFormat);
 #elif defined(Q_OS_MACOS)
     const auto location = QDir::homePath() + "/Library/Application Support/" +
                           (firefox ? "Mozilla" : chromium ? "Chromium" : "Google/Chrome") +
@@ -60,6 +93,20 @@ int registerBrowser(const QStringList &arguments)
 #endif
 
     const auto path = location + "/" + hostName + ".json";
+    const QFileInfo target(path);
+    if (target.isSymLink() || (target.exists() && !matchesRegistration(path, manifest, true))) {
+        qCritical().noquote() << "Another browser connection uses" << path
+                              << "Check that file before registering Pretty Presenter.";
+        return 1;
+    }
+#ifdef Q_OS_WIN
+    const auto registryPath = hostName + "/.";
+    if (registrations.contains(registryPath) &&
+        registrations.value(registryPath).toString() != QDir::toNativeSeparators(path)) {
+        qCritical().noquote() << "Another browser connection uses" << registryFolder + "\\" + hostName;
+        return 1;
+    }
+#endif
     QSaveFile file(path);
     const QByteArray json = QJsonDocument(manifest).toJson();
     if (!QDir().mkpath(location) || !file.open(QIODevice::WriteOnly) ||
@@ -69,20 +116,47 @@ int registerBrowser(const QStringList &arguments)
         return 1;
     }
 #ifdef Q_OS_WIN
-    const auto key = QStringLiteral("HKEY_CURRENT_USER\\Software\\") +
-                     (firefox ? "Mozilla" : chromium ? "Chromium" : "Google\\Chrome") +
-                     "\\NativeMessagingHosts\\" + hostName;
-    QSettings registry(key, QSettings::NativeFormat);
-    registry.setValue(".", QDir::toNativeSeparators(path));
-    registry.sync();
-    if (registry.status() != QSettings::NoError) {
+    const auto key = registryFolder + "\\" + hostName;
+    registrations.setValue(registryPath, QDir::toNativeSeparators(path));
+    registrations.sync();
+    if (registrations.status() != QSettings::NoError) {
         qCritical().noquote() << "The browser settings were saved in" << path
                               << "but the registry entry could not be written to" << key;
         return 1;
     }
     qInfo().noquote() << "Registered" << key;
+#else
+    const auto &previousFolder = location;
 #endif
     qInfo().noquote() << "Saved the browser connection settings in" << path;
+
+    // Keep the old connection intact until the new one has been written.
+    const auto oldPath = previousFolder + "/" + previousName + ".json";
+    manifest["name"] = previousName;
+    if (!matchesRegistration(oldPath, manifest, false)) return 0;
+#ifdef Q_OS_WIN
+    registrations.beginGroup(previousName);
+    const auto oldTarget = QDir::fromNativeSeparators(registrations.value(".").toString());
+    const bool matches = oldTarget.compare(oldPath, Qt::CaseInsensitive) == 0
+                         && registrations.childKeys().size() == 1 && registrations.childGroups().isEmpty();
+    registrations.endGroup();
+    if (!matches || registrations.contains(previousName)) return 0;
+    registrations.remove(previousName);
+    registrations.sync();
+    if (registrations.status() != QSettings::NoError || registrations.contains(previousName + "/.")) {
+        qWarning().noquote() << "Windows kept the old registration at" << registryFolder + "\\" + previousName;
+        return 0;
+    }
+#endif
+    if (!QFile::remove(oldPath))
+        qWarning().noquote() << "Could not remove the old registration at" << oldPath;
+    else {
+        qInfo().noquote() << "Removed the old registration at" << oldPath;
+#ifdef Q_OS_WIN
+        QDir().rmdir(previousFolder);
+        QDir().rmdir(QFileInfo(previousFolder).absolutePath());
+#endif
+    }
     return 0;
 }
 

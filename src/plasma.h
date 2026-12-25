@@ -1,5 +1,6 @@
 #pragma once
 
+#include "storage.h"
 #include <QApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -29,8 +30,8 @@ inline void applyPlasmaPanelOptions(QWidget *panel)
         // KWin runs outside the sandbox. Flatpak's own cache has the same
         // absolute path on both sides, unlike its private temporary directory.
         const bool flatpak = qgetenv("FLATPAK_ID") == "org.thecrumbs.PrettyPresenter";
-        const auto folder = QStandardPaths::writableLocation(
-            flatpak ? QStandardPaths::CacheLocation : QStandardPaths::RuntimeLocation);
+        const auto folder = flatpak ? Storage::directory() + "/cache" :
+            QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
         if (folder.isEmpty() || !QDir().mkpath(folder)) return;
         auto file = QSharedPointer<QTemporaryFile>::create(
             QDir(folder).filePath("pretty-presenter-XXXXXX.js"));

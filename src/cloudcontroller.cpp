@@ -22,7 +22,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSemaphore>
-#include <QSettings>
+#include "storage.h"
 #include <QSpinBox>
 #include <QSqlDatabase>
 #include <QStandardItemModel>
@@ -694,7 +694,7 @@ private:
     std::shared_ptr<TransferState> current;
     Account account;
     Result proposal;
-    QSettings settings;
+    PresenterSettings settings;
     QDateTime lastSuccess;
     qint64 pending = -1;
     int minutes;

@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QFont>
 #include <QImage>
+#include <QVariantMap>
 #include <QWidget>
 #include <QVector>
 
@@ -23,12 +24,18 @@ struct Design {
     int opacity = 98;
     int margin = 14;
     bool adapt = true;
+    bool automaticDetails = false;
     QVector<Element> elements;
 
     static QStringList presets();
     static Design preset(int index);
     QByteArray serialize() const;
-    static Design read(const QByteArray &data);
+    QByteArray serializeSaved() const;
+    static Design readSaved(const QByteArray &data);
+    static Design readCurrent(const QByteArray &data, const QVariantMap &saved = {});
+
+private:
+    int originalPreset = -1;
 };
 
 class Panel final : public QWidget {
@@ -41,6 +48,8 @@ public:
     void setEditing(bool enabled);
     void setOptions(bool above, bool lock, bool passThrough);
     void select(int index);
+    QRect fieldBox(const Element &element, bool showEmpty = false) const;
+    void startMovingField(int index);
     Design design;
     int selection = 0;
     bool editing = false;
@@ -56,6 +65,7 @@ signals:
     void hideRequested();
 
 protected:
+    bool event(QEvent *) override;
     void showEvent(QShowEvent *) override;
     void paintEvent(QPaintEvent *) override;
     void resizeEvent(QResizeEvent *) override;
@@ -68,7 +78,11 @@ protected:
 
 private:
     QRect workspace() const;
-    QRect box(const Element &) const;
+    QRect proportionalBox(const Element &) const;
+    QRect detailsBox(const Element &, bool showEmpty) const;
+    int timeWidth(const QFont &font) const;
+    QString clippedLabel(QPoint position, QRect *bounds = nullptr) const;
+    void dismissChangedHint();
     QRect menuButton() const;
     Qt::Edges edgesAt(QPoint position) const;
     QString caption(const QString &name) const;
@@ -83,4 +97,9 @@ private:
     QRect startBox;
     bool resizing = false;
     bool firstFrame = true;
+    QPoint hintPoint;
+    QString activeHint;
+    mutable QFont measuredFont;
+    mutable qint64 measuredSeconds = 0;
+    mutable int measuredDpi = 0, measuredWidth = 0;
 };

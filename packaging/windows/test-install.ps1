@@ -38,9 +38,9 @@ $env:QT_QPA_PLATFORM = 'windows'
 $env:QT_FORCE_STDERR_LOGGING = '1'
 $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 Invoke-InstalledProgram $setupPath ($silent + @('/TASKS=desktopicon'))
-if ((Get-ItemProperty $registration).DisplayVersion -ne '0.2.0') { throw 'The installed version is incorrect.' }
+if ((Get-ItemProperty $registration).DisplayVersion -ne '0.3.0') { throw 'The installed version is incorrect.' }
 $details = (Get-Item -LiteralPath $program).VersionInfo
-if ($details.ProductName -ne 'Pretty Presenter™' -or $details.ProductVersion -ne '0.2.0') {
+if ($details.ProductName -ne 'Pretty Presenter™' -or $details.ProductVersion -ne '0.3.0') {
     throw 'The Windows program has the wrong product name or version.'
 }
 $shell = New-Object -ComObject WScript.Shell
@@ -58,6 +58,32 @@ foreach ($component in 'sqldrivers\qsqlite.dll', 'platforms\qwindows.dll', 'tls\
     if (-not (Test-Path "$installed\$component")) { throw "Missing $component." }
 }
 Invoke-InstalledProgram $program @('--smoke-test')
+$hosts = 'HKCU:\Software\Mozilla\NativeMessagingHosts'
+$oldKey = "$hosts\org.prettyapps.presenter"
+$newKey = "$hosts\prettypresenterbridge"
+$oldManifest = "$env:LOCALAPPDATA\prettypresenterbridge\firefox\org.prettyapps.presenter.json"
+$newManifest = "$env:LOCALAPPDATA\prettypresenter\browser\firefox\prettypresenterbridge.json"
+foreach ($path in $oldKey, $newKey, $oldManifest, $newManifest) {
+    if (Test-Path -LiteralPath $path) { throw "The registration check needs a fresh account. Found $path." }
+}
+New-Item -ItemType Directory -Force -Path (Split-Path $oldManifest) | Out-Null
+@{
+    name = 'org.prettyapps.presenter'
+    description = 'Pretty Presenter browser connection'
+    type = 'stdio'
+    path = $helper
+    allowed_extensions = @('presenter@thecrumbs.org')
+} | ConvertTo-Json | Set-Content -LiteralPath $oldManifest -Encoding utf8NoBOM
+New-Item -Path $oldKey -Force -Value $oldManifest | Out-Null
+Invoke-InstalledProgram $helper @('--register', 'firefox')
+if ((Test-Path $oldKey) -or (Test-Path $oldManifest)) { throw 'The old browser registration remains.' }
+$nativeHost = Get-Content -LiteralPath $newManifest -Raw | ConvertFrom-Json
+if ((Get-Item $newKey).GetValue('') -ne $newManifest -or
+    $nativeHost.name -ne 'prettypresenterbridge' -or $nativeHost.path -ne $helper) {
+    throw 'The browser registration does not point to the installed helper.'
+}
+Remove-Item -LiteralPath $newKey
+Remove-Item -LiteralPath $newManifest
 $env:PATH = "$installed;$env:PATH"
 Invoke-InstalledProgram $driverPath @('--bridge', $helper)
 $uninstaller = (Get-ChildItem -LiteralPath $installed -Filter 'unins*.exe' -File).FullName

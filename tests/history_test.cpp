@@ -7,6 +7,7 @@
 #include <QDateEdit>
 #include <QDialog>
 #include <QEventLoop>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSqlDatabase>
@@ -108,7 +109,7 @@ int main(int argc, char **argv)
         first.playing = true;
         clock.send(first);
         Stats results = history.stats(first);
-        CHECK(results.plays == 1 && results.rank == 1 && results.artistMs == 3000);
+        CHECK(results.plays == 1 && results.artistMs == 3000);
         CHECK(results.first.toMSecsSinceEpoch() == clock.epoch);
         CHECK(!results.previous.isValid());
 
@@ -141,9 +142,9 @@ int main(int argc, char **argv)
         CHECK(history.stats(second).plays == 0);
         CHECK(history.stats(second).artistMs == 12000);
         history.setThreshold(2);
-        CHECK(history.stats(second).plays == 1 && history.stats(second).rank == 2);
+        CHECK(history.stats(second).plays == 1);
         history.setThreshold(0);
-        CHECK(history.stats(first).plays == 2 && history.stats(first).rank == 1);
+        CHECK(history.stats(first).plays == 2);
         CHECK(history.stats(first).artistMs == 12000);
         CHECK(scalar("SELECT COUNT(*) FROM history_play") == 3);
 
@@ -166,7 +167,12 @@ int main(int argc, char **argv)
         anonymous.album.clear();
         clock.send(anonymous);
         clock.send(anonymous);
-        CHECK(history.stats(anonymous).plays == 1 && !history.stats(anonymous).rank);
+        CHECK(history.stats(anonymous).plays == 1);
+        // These album dates were already saved before the history window first opened.
+        QSqlQuery album;
+        CHECK(album.exec(R"(INSERT INTO catalog_entries VALUES
+            ('["An Artist","One"]',CAST('{"albumYear":"2005"}' AS BLOB),CAST('{"albumYear":"1995"}' AS BLOB)),
+            ('["An Artist","Two"]',CAST('{"albumYear":"1980"}' AS BLOB),CAST('{}' AS BLOB)))"));
         CHECK(!failures);
     }
     // Close the default SQL connection explicitly to check persistence across launches.
@@ -224,6 +230,43 @@ int main(int argc, char **argv)
         CHECK(button("Show song details"));
         button("Show song details")->click();
         CHECK(selected.title == "Más música" && selected.album == "Two");
+        for (auto *label : window->findChildren<QLabel *>())
+            CHECK(!label->text().contains("Rank", Qt::CaseInsensitive));
+        search->setText("1967 1980");
+        waitForSearch();
+        CHECK(table->rowCount() == 1 && table->item(0, 5)->text() == "1967");
+        search->setText("1995");
+        waitForSearch();
+        // "Imported earlier" shares this album with the two listens to "It’s a song".
+        CHECK(table->rowCount() == 3);
+        for (int row = 0; row < table->rowCount(); ++row)
+            CHECK(table->item(row, 5)->text() == "1995");
+        CHECK(scalar("SELECT COUNT(*) FROM history_recording WHERE year<>''") == 1);
+        CHECK(scalar("SELECT COUNT(*) FROM sqlite_master WHERE name='history_album_years'") == 0);
+        Info replacement;
+        replacement.albumYear = "1998";
+        replacement.country = "España";
+        history.rememberInfo(song("It’s a song"), replacement);
+        waitForSearch();
+        CHECK(table->rowCount() == 0);
+        search->setText("1998");
+        waitForSearch();
+        CHECK(table->rowCount() == 3 && table->item(0, 5)->text() == "1998");
+        // Cloud replacements and protected blank album dates must also update the search.
+        QSqlQuery album;
+        CHECK(album.exec(R"(UPDATE catalog_entries SET edits='{"albumYear":""}'
+                            WHERE name='["An Artist","One"]')"));
+        history.refreshMusic(false);
+        waitForSearch();
+        CHECK(table->rowCount() == 0);
+        search->setText("2005");
+        waitForSearch();
+        CHECK(table->rowCount() == 0);
+        CHECK(album.exec(R"(UPDATE catalog_entries SET edits='{}' WHERE name='["An Artist","One"]')"));
+        history.refreshMusic(false);
+        waitForSearch();
+        CHECK(table->rowCount() == 3 && table->item(0, 5)->text() == "2005");
+        CHECK(history.stats(song("It’s a song")).plays == 2);
         search->setText("100%_");
         waitForSearch();
         CHECK(table->rowCount() == 1 && table->item(0, 1)->text().contains("Don't"));
@@ -247,6 +290,22 @@ int main(int argc, char **argv)
         CHECK(button("Clear filters"));
         button("Clear filters")->click();
         CHECK(table->rowCount() == 100);
+        auto late = song("New playback bar");
+        late.source = "YouTube Music";
+        late.durationMs = 0;
+        late.positionMs = -1;
+        clock.send(late);
+        late.durationMs = 125000;
+        late.positionMs = 1000;
+        clock.send(late);
+        const auto earlier = late;
+        CHECK(scalar("SELECT length_ms FROM history_recording WHERE title='New playback bar'") == 125000);
+        late.durationMs = 122000;
+        late.positionMs = 2000;
+        clock.send(late);
+        history.rememberInfo(earlier, {});
+        CHECK(scalar("SELECT length_ms FROM history_recording WHERE title='New playback bar'") == 122000);
+        CHECK(scalar("SELECT COUNT(*) FROM history_play") == 109);
         CHECK(history.lastError().isEmpty());
     }
     std::puts("Listening history and its window passed all checks.");

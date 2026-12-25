@@ -2,6 +2,24 @@ In this file, the agents must maintain the change history, record the decisions 
 
 # Maintaining Pretty Presenter™
 
+## Version 0.3.0
+
+The panel and tray menus open About Pretty Presenter™ and Licenses. The reader includes the project license, product notices, badge and library notices offline. General in Settings sizes its rows to the content and lets the page scroll while keeping the window buttons accessible. Truncated panel labels show their complete text on hover.
+
+Pretty Presenter uses its own data folder and settings file. Leave the Qt organization and domain empty. Read the old application’s settings only during the one-time move, with inheritance disabled. Hold both locks, check the database copy and settings before cleanup, and never replace a differing file or remove another program’s data. Keep Google’s local sign-in and the tools folder in place. Give Proton commands a private cache and keep using the existing credential store. Only the three environment variables prefixed with `PRETTYPRESENTER_` supply AI keys. The browser registers `prettypresenterbridge` and removes the matching previous registration only after the new registration succeeds.
+
+Use the current song’s playback bar in YouTube Music. The media element can cover multiple songs. If the bar is in transition, leave times unknown and accept a later duration for matching. Recording and album release years substitute for each other in the interface and history searches. Keep the two original facts independent. History builds an index of album years in a temporary table. There is no change to the stored schema or the play threshold. The app no longer calculates or displays the artist rank.
+
+In Detailed, measure the widest clock reading for the track and font. Reserve four digits for the year, give the remaining width to the genre and omit gaps for missing fields. Keep unchanged active defaults by name. Recognize the original 0.2.0 layouts by comparing all fields, including the previous loader’s rounding. Keep full definitions for custom and named layouts. Skip unknown fields on loading. Never rewrite a saved layout just to remove an obsolete field.
+
+### Checks for 0.3.0
+
+The [Google Drive changes](https://developers.google.com/workspace/drive/release-notes), [desktop sign-in](https://developers.google.com/identity/protocols/oauth2/native-app), [Drive permissions](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [Proton downloads](https://proton.me/download/drive/cli/index.html), [command documentation](https://developer.proton.me/drive-cli/reference/filesystem-upload) and [session settings](https://developer.proton.me/drive-cli/guides/environment-variables) were reviewed against 0.2.0. Google Drive v3 and Proton Drive CLI 0.9.0 still support the transfers. Existing connections require no new setup for this upgrade.
+
+The Debian 13 QEMU desktop passed all nine application tests, the browser helper round trip, extension simulations, offline Help and startup checks at normal and 160 percent scaling. The five Settings tabs, About, Licenses and the updated Detailed illustration were inspected. A separate profile created by version 0.2.0 recorded a simulated song and exited. Version 0.3.0 moved its music, settings and cache, recognized the original wide banner, and removed the obsolete folders. Both databases passed SQLite integrity checks. Their persistent schema and listening records matched. The provider tests use simulated accounts. The extension tests simulate the playback bar.
+
+The release still needs the six installation checks, the immutable release and download verification before publication on the default branch.
+
 ## Version 0.2.0
 
 **Cloud Storage** can keep the music database synchronized through Google Drive or Proton Drive. The default is local storage. All five systems support Google Drive. The Proton option requires Proton Drive CLI and is unavailable on OpenBSD. Keep this implementation in Pretty Presenter. It has no build dependency on another application. Each computer keeps its own layout, other preferences, connection files, usage counters and cached pictures.
@@ -52,6 +70,7 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 
 ## Decisions and working rules
 
+- Before each release, compare the official Google Drive and OAuth changes and the Proton Drive CLI releases, commands, output, authentication, session storage and platform support with the previous release. Update the connections and tests as needed. Record the sources, versions and result here. In the README’s Update section explain exactly what someone upgrading must do for each provider, including when no action is necessary.
 - Build on OpenBSD and FreeBSD early. Keep Apple and Microsoft interfaces confined to their platforms. Use the QEMU desktops for normal BSD and Linux desktop tests. Use GitHub machines for Windows, macOS and the release process. The application requires neither a specific desktop nor a system service manager.
 - Work on the working branch and advance the public default branch by fast-forward only after verification and publication. Use manual workflows. Keep upstream repositories read-only. Check the owner, branch and commit before a write.
 - Favor performance, reliability, complete behavior and maintainable code. Reconsider earlier implementations when a better solution fits the request. Follow changes through the interface, persistence, installation, documentation and affected tests.
@@ -70,6 +89,9 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 | `CMakeLists.txt`, `prettypresenter.pro` | Build and test targets for CMake and an alternate qmake build on BSD and Linux. |
 | `assets/presenter.png`, `assets/presenter.ico`, `assets/resources.qrc`, `assets/guide.qrc` | DJ portrait, Windows icon and embedded Qt resources including the README and its illustrations. |
 | `assets/bsd-first.svg` | [BSD first](https://github.com/AlfredoLlaquet/bsd-first) badge, CC0. |
+| `assets/bsd-first-light.png`, `assets/bsd-first-dark.png`, `assets/CC0-1.0`, `assets/LGPL-3`, `assets/Product-Notices.txt` | Light and dark renditions of the badge and offline notices for the badge, libraries and product. |
+| `src/about.cpp`, `src/about.h` | About dialog and searchable offline license reader. |
+| `src/storage.cpp`, `src/storage.h`, `tests/storage_test.cpp` | Application data path, isolated settings, verified move from 0.2.0 and tests for interruption, conflicting files and unrelated data. |
 | `src/main.cpp`, `src/model.h`, `src/guide.h` | Startup, single instance, settings, artwork, application menus, the illustrated Help window and the shared recording, facts and statistics types. |
 | `src/panel.h`, `src/panel.cpp`, `src/appearance.h`, `src/appearance.cpp` | Render the panel, handle input and save the editable layouts. |
 | `src/plasma.h` | Ask KDE Plasma 6 to apply the panel’s taskbar and stacking choices after the first frame. |

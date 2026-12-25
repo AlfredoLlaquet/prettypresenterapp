@@ -1,17 +1,18 @@
 #include "encyclopedia.h"
 #include "musicreplica.h"
+#include "storage.h"
 
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QElapsedTimer>
+#include <QLabel>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPushButton>
-#include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -99,6 +100,23 @@ bool editCountry(Encyclopedia &book, const Track &song, const QString &value) {
     }
     return false;
 }
+
+bool checkYearHint(Encyclopedia &book, const Track &track, const QString &field, const QString &year) {
+    book.edit(track);
+    for (auto *window : QApplication::topLevelWidgets()) {
+        auto *dialog = qobject_cast<QDialog *>(window);
+        if (!dialog || !dialog->isVisible()) continue;
+        auto *missing = dialog->findChild<QLineEdit *>(field);
+        auto *genre = dialog->findChild<QLineEdit *>("genre");
+        auto *buttons = dialog->findChild<QDialogButtonBox *>();
+        if (!missing || !genre || !buttons) continue;
+        if (!missing->text().isEmpty() || missing->placeholderText() != year) return false;
+        genre->setText("Jazz");
+        buttons->button(QDialogButtonBox::Save)->click();
+        return !dialog->isVisible();
+    }
+    return false;
+}
 } // namespace
 
 #define CHECK(expression) do { if (!(expression)) { \
@@ -109,10 +127,7 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir directory;
     CHECK(directory.isValid());
-    QCoreApplication::setOrganizationName("Pretty Presenter tests");
-    QCoreApplication::setApplicationName("Encyclopedia");
-    QSettings::setDefaultFormat(QSettings::IniFormat);
-    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+    Storage::useTestDirectory(directory.path());
     auto database = QSqlDatabase::addDatabase("QSQLITE");
     database.setDatabaseName(directory.filePath("catalog.sqlite"));
     CHECK(database.open());
@@ -138,17 +153,44 @@ int main(int argc, char **argv) {
         QApplication::processEvents();
         CHECK(server.requests.isEmpty());
     }
-    QSettings settings;
+    PresenterSettings settings;
+    // A key intended for other software must never authorize a request here.
+    for (int provider = 1; provider <= 3; ++provider) {
+        const char *names[] = {"", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"};
+        const auto localName = QByteArray("PRETTYPRESENTER_") + names[provider];
+        qunsetenv(localName.constData());
+        qputenv(names[provider], "unused-credential");
+        settings.setValue("catalog/provider", provider);
+        Encyclopedia book(server, nullptr);
+        CHECK(book.initialize());
+        std::unique_ptr<QWidget> options(book.settingsWidget());
+        bool named = false;
+        for (auto *label : options->findChildren<QLabel *>())
+            named |= label->text().contains(QString::fromLatin1(localName));
+        CHECK(named);
+        auto *save = options->findChild<QPushButton *>("catalogSave");
+        CHECK(save);
+        save->click();
+        int problems = 0;
+        QObject::connect(&book, &Encyclopedia::problem, &book, [&](QString) { ++problems; });
+        book.lookup(song);
+        CHECK(waitFor([&] { return problems == 1 || !server.requests.isEmpty(); }));
+        CHECK(server.requests.isEmpty());
+    }
     settings.setValue("catalog/musicBrainz", true);
     settings.setValue("catalog/provider", 1);
     settings.setValue("catalog/limit", 3);
-    qputenv("OPENAI_API_KEY", "dummy-credential");
-    qputenv("ANTHROPIC_API_KEY", "other-credential");
-    qputenv("GEMINI_API_KEY", "third-credential");
+    qputenv("PRETTYPRESENTER_OPENAI_API_KEY", "dummy-credential");
+    qputenv("PRETTYPRESENTER_ANTHROPIC_API_KEY", "other-credential");
+    qputenv("PRETTYPRESENTER_GEMINI_API_KEY", "third-credential");
     server.replies.append(R"({
         "recordings":[
             {"title":"Little + Signs","artist-credit":[{"name":"example","artist":{
               "id":"67761111-2222-3333-4444-555555555555"}}],"first-release-date":"1990"},
+            {"title":"Little + Signs","artist-credit":[{"name":"Example","artist":{
+              "id":"12341111-2222-3333-4444-555555555555"}}],
+             "first-release-date":"1998","length":400000,
+             "releases":[{"title":"One","date":"1999"}]},
             {"title":"Little + Signs","artist-credit":[{"name":"Example","artist":{
               "id":"12341111-2222-3333-4444-555555555555"}}],
              "first-release-date":"2018-05-04","length":212100,
@@ -170,10 +212,19 @@ int main(int argc, char **argv) {
             ++updates;
             received = info;
         });
-        CHECK(book.lookup(song).year.isEmpty());
-        book.lookup(song);
+        auto changing = song;
+        changing.source = "YouTube Music";
+        changing.durationMs = 0;
+        CHECK(book.lookup(changing).year.isEmpty());
+        waitFor([] { return false; }, 25);
+        CHECK(server.requests.isEmpty());
+        changing.durationMs = song.durationMs;
+        book.updateDuration(changing);
+        changing.durationMs = 0;
+        book.lookup(changing);
         CHECK(waitFor([&] { return updates == 3; }));
         CHECK(received.year == "2018" && received.albumYear == "2019");
+        CHECK(received.displayYear() == "2018" && received.displayAlbumYear() == "2019");
         CHECK(received.coverUrl.startsWith("https://coverartarchive.org/"));
         CHECK(received.formed == "2010" && received.country == "Spain" && received.genre == "blues");
         CHECK(received.biography == "A blues quartet.");
@@ -202,9 +253,24 @@ int main(int argc, char **argv) {
         CHECK(book.lookup(song).country == "Portugal");
         CHECK(book.lookup(other).albumYear == "2019");
         CHECK(book.lookup(other).year.isEmpty());
+        CHECK(book.lookup(other).displayYear() == "2019");
+        CHECK(checkYearHint(book, other, "year", "2019"));
+        CHECK(book.lookup(other).year.isEmpty() && book.lookup(other).genre == "Jazz");
         CHECK(book.lookup(other).biography == "A blues quartet.");
+        // A subsequent lookup can still supply a year different from the hint.
+        QSqlQuery repair;
+        CHECK(repair.exec(R"(UPDATE catalog_entries SET facts='{"year":"2003"}'
+                             WHERE name='["Example","One","Another recording"]')"));
+        CHECK(book.lookup(other).displayYear() == "2003" && book.lookup(other).displayAlbumYear() == "2019");
+        other.album = "Two";
+        CHECK(repair.exec(R"(INSERT INTO catalog_entries VALUES(
+            '["Example","Two","Another recording"]','{"year":"2005"}','{}'))"));
+        CHECK(book.lookup(other).displayAlbumYear() == "2005");
+        CHECK(checkYearHint(book, other, "albumYear", "2005"));
+        CHECK(book.lookup(other).albumYear.isEmpty() && book.lookup(other).genre == "Jazz");
         other.artist = "example";
         CHECK(book.lookup(other).biography.isEmpty());
+        CHECK(book.lookup(other).displayYear().isEmpty() && book.lookup(other).displayAlbumYear().isEmpty());
         waitFor([] { return false; }, 50);
         CHECK(server.requests.size() == 3);
 
@@ -269,6 +335,25 @@ int main(int argc, char **argv) {
     for (const auto &name : settings.allKeys()) CHECK(!settings.value(name).toString().contains("credential"));
     QSqlQuery query("SELECT requests FROM catalog_usage");
     CHECK(query.next() && query.value(0).toInt() == 5);
+    query.finish();
+    {
+        settings.setValue("catalog/provider", 1);
+        Encyclopedia book(server, nullptr);
+        CHECK(book.initialize());
+        std::unique_ptr<QWidget> options(book.settingsWidget());
+        auto *key = options->findChild<QLineEdit *>("catalogKey");
+        auto *save = options->findChild<QPushButton *>("catalogSave");
+        CHECK(key && save);
+        key->setText("pasted-credential");
+        save->click();
+        CHECK(key->text().isEmpty());
+        server.replies.append(R"({"output":[{"type":"message","content":[
+            {"type":"output_text","text":"{\"year\":\"2016\"}"}]}]})");
+        book.refresh(song);
+        CHECK(waitFor([&] { return book.lookup(song, false).year == "2016"; }));
+        CHECK(server.requests.last().rawHeader("Authorization") == "Bearer pasted-credential");
+        for (const auto &name : settings.allKeys()) CHECK(!settings.value(name).toString().contains("credential"));
+    }
     std::puts("Encyclopedia checks passed. All replies came from local fixtures.");
     return 0;
 }
