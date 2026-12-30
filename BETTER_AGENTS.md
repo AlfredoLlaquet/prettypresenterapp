@@ -20,7 +20,7 @@ The Debian 13 QEMU desktop passed all nine application tests, the browser helper
 
 [Run 27](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/52650724897) started from `4b1c7e534e4af6458cbb6e85e30e9381a655035e` with all platforms, macOS 15 for the Apple silicon installation and publication enabled after verification. The Debian tests also passed when quitting during a running transfer and retrying an interrupted upload. Help and startup passed at 100 and 160 percent scaling.
 
-The release builds and installation checks are running. Inspect the results, verify the release and its downloads, record the measured sizes in the README and advance the public branch by fast-forward after verification.
+OpenBSD compiled the application but the package builder rejected the trademark symbol in the port description. Keep that description in plain ASCII and retain the full name in the desktop launcher. Rebuild only OpenBSD, then combine the verified installers with the successful results from run 27. Verify publication and all downloads, record measured sizes in the README and advance the public branch by fast-forward.
 
 ## Version 0.3.0
 
