@@ -24,6 +24,8 @@ OpenBSD compiled the application but the package builder rejected the trademark 
 
 On the Debian X11 desktop a simulated Proton Drive command delayed the startup response. The progress window moved, both Quit controls remained disabled, and Settings opened while the transfer ran. Encyclopedia showed the environment variable name without its value. A fictional song from the browser helper supplied a release year. On exit, the progress window stayed open through a twelve-second upload despite Escape and Alt+F4. The app exited successfully after confirmation. The outgoing listen and the local listen both recorded 5,424 milliseconds. The drive copy contained the album year, and the local database had no unconfirmed upload.
 
+[Run 29](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/52652784524) checks the disk image from run 27 on macOS 26 with Apple silicon while the original macOS 15 machine is unavailable. The corrected OpenBSD build passed eight tests. If the original Apple silicon job remains queued, assemble the verified files using run IDs 52652784524, 52651775903 and 52650724897 once the remaining installations have passed. The locally built source archive contains all 88 intended files and has SHA-256 digest `05c8000f4ad7ab897731aed6fcbc901e7d8566a86e8451bb8c63bc7a929b1002`.
+
 ## Version 0.3.0
 
 The panel and tray menus open About Pretty Presenter™ and Licenses. The reader includes the project license, product notices, badge and library notices offline. General in Settings sizes its rows to the content and lets the page scroll while keeping the window buttons accessible. Truncated panel labels show their complete text on hover.
