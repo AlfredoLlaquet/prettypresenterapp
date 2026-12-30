@@ -20,7 +20,9 @@ The Debian 13 QEMU desktop passed all nine application tests, the browser helper
 
 [Run 27](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/52650724897) started from `4b1c7e534e4af6458cbb6e85e30e9381a655035e` with all platforms, macOS 15 for the Apple silicon installation and publication enabled after verification. The Debian tests also passed when quitting during a running transfer and retrying an interrupted upload. Help and startup passed at 100 and 160 percent scaling.
 
-OpenBSD compiled the application but the package builder rejected the trademark symbol in the port description. Keep that description in plain ASCII and retain the full name in the desktop launcher. Rebuild only OpenBSD, then combine the verified installers with the successful results from run 27. Verify publication and all downloads, record measured sizes in the README and advance the public branch by fast-forward.
+OpenBSD compiled the application but the package builder rejected the trademark symbol in the port description. Keep that description in plain ASCII and retain the full name in the desktop launcher. [Run 28](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/52651775903) is rebuilding that package from `6845b1dd5effefb510fecd960dd1a3c4942db28c` and will use the unchanged installers from run 27 once available. Check both runs, verify publication and all downloads, record measured sizes in the README and advance the public branch by fast-forward after verification.
+
+On the Debian X11 desktop a simulated Proton Drive command delayed the startup response. The progress window moved, both Quit controls remained disabled, and Settings opened while the transfer ran. Encyclopedia showed the environment variable name without its value. A fictional song from the browser helper supplied a release year. On exit, the progress window stayed open through a twelve-second upload despite Escape and Alt+F4. The app exited successfully after confirmation. The outgoing listen and the local listen both recorded 5,424 milliseconds. The drive copy contained the album year, and the local database had no unconfirmed upload.
 
 ## Version 0.3.0
 
