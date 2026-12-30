@@ -26,6 +26,8 @@ On the Debian X11 desktop a simulated Proton Drive command delayed the startup r
 
 [Run 29](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/52652784524) checks the disk image from run 27 on macOS 26 with Apple silicon while the original macOS 15 machine is unavailable. The corrected OpenBSD build passed eight tests. If the original Apple silicon job remains queued, assemble the verified files using run IDs 52652784524, 52651775903 and 52650724897 once the remaining installations have passed. The locally built source archive contains all 88 intended files and has SHA-256 digest `05c8000f4ad7ab897731aed6fcbc901e7d8566a86e8451bb8c63bc7a929b1002`.
 
+[Run 30](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/52653396334) is verifying the six installers from runs 29, 28 and 27 for publication at `4b79f70ca5e875a1469e01e535e1ff3aa0d23f9f`. Both OpenBSD checks passed and the Apple silicon installation succeeded on macOS 26. The earlier assembly stopped before publication because it lacked the Mac result. The duplicate Apple silicon job on macOS 15 was still waiting for a machine and was canceled.
+
 ## Version 0.3.0
 
 The panel and tray menus open About Pretty Presenter™ and Licenses. The reader includes the project license, product notices, badge and library notices offline. General in Settings sizes its rows to the content and lets the page scroll while keeping the window buttons accessible. Truncated panel labels show their complete text on hover.
