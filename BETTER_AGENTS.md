@@ -18,7 +18,9 @@ Reviewed the [Google Drive API changes](https://developers.google.com/workspace/
 
 The Debian 13 QEMU desktop passed all nine application tests, the browser helper protocol, simulated browser extension, startup and offline guide checks. The panel test rendered all five layouts. Its Detailed and Detailed banner captures illustrate the guide. The cloud tests used simulated services, including a transfer lasting more than five seconds and a late change. The encyclopedia tests used recorded replies, including a busy response with a requested delay across a restart. No live cloud or paid AI accounts were used.
 
-The release builds and installation checks are pending. Run the manual workflow for all targets, verify the release and its downloads, record the results and measured sizes, then advance the public branch by fast-forward.
+[Run 27](https://github.com/AlfredoLlaquet/prettypresenterapp/actions/runs/52650724897) started from `4b1c7e534e4af6458cbb6e85e30e9381a655035e` with all platforms, macOS 15 for the Apple silicon installation and publication enabled after verification. The Debian tests also passed when quitting during a running transfer and retrying an interrupted upload. Help and startup passed at 100 and 160 percent scaling.
+
+The release builds and installation checks are running. Inspect the results, verify the release and its downloads, record the measured sizes in the README and advance the public branch by fast-forward after verification.
 
 ## Version 0.3.0
 
