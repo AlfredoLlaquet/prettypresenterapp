@@ -37,6 +37,8 @@ public:
         return {{"xesam:title", index ? "The Second Song" : "The First Song"},
                 {"xesam:artist", QStringList{"First Artist", "Second Artist"}},
                 {"xesam:album", "The Test Album"},
+                {"xesam:contentCreated", "1998-06-07"},
+                {"xesam:genre", QStringList{"Rock", "Punk"}},
                 {"mpris:artUrl", "https://example.test/cover.png"},
                 {"mpris:length", qlonglong(211000000)},
                 {"mpris:trackid", QVariant::fromValue(QDBusObjectPath(index ? "/two" : "/one"))}};
@@ -116,6 +118,7 @@ int main(int argc, char **argv)
     CHECK(eventually([&] { return current.title == "The First Song"; }));
     CHECK(current.source == "PrettyTest" && players.sources().contains("PrettyTest"));
     CHECK(current.playing && current.positionMs == 7890 && current.durationMs == 211000);
+    CHECK(current.year == "1998-06-07" && current.genre == "Rock, Punk");
     CHECK(current.artist == "First Artist, Second Artist" && current.album == "The Test Album");
     CHECK(current.artUrl == "https://example.test/cover.png" && current.id == "/one");
     players.control("PlayPause");

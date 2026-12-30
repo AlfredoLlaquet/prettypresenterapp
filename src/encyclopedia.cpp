@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -88,6 +89,7 @@ struct Page {
         result.country = artist.value("country");
         result.formed = artist.value("formed");
         result.biography = artist.value("biography");
+        result.biographyProtected = artist.edits.contains("biography");
         result.related = artist.value("related");
         result.photoUrl = artist.value("photoUrl");
         result.albumYear = album.value("albumYear");
@@ -239,7 +241,9 @@ QStringList missingFields(Page &page, bool refresh) {
     for (QString field : {"year", "genre", "albumYear", "country", "formed", "biography", "related"}) {
         const auto &entry = page.owner(field);
         if (entry.key.isEmpty() || entry.edits.contains(field)) continue;
-        if (refresh || (!entry.facts.value("requested").toBool() && entry.value(field).isEmpty()))
+        // Older versions marked an entire entry before a request even left
+        // the computer. Only a valid answer can settle an individual field.
+        if (refresh || (!entry.facts.value("answered/" + field).toBool() && entry.value(field).isEmpty()))
             fields << field;
     }
     return fields;
@@ -338,8 +342,9 @@ public:
         timer.setSingleShot(true);
         connect(&timer, &QTimer::timeout, this, &Private::advance);
         PresenterSettings settings;
-        musicBrainz = settings.value("catalog/musicBrainz", false).toBool();
+        preferMusicBrainz = settings.value("catalog/musicBrainz", false).toBool();
         provider = qBound(0, settings.value("catalog/provider", 0).toInt(), int(Local));
+        musicBrainz = preferMusicBrainz && provider == Off;
         model = settings.value("catalog/model", models[provider]).toString().trimmed();
         port = qBound(1, settings.value("catalog/port", 11434).toInt(), 65535);
         dailyLimit = qBound(0, settings.value("catalog/limit", 10).toInt(), 100000);
@@ -353,6 +358,8 @@ public:
         Step step = SearchRecording;
         QStringList fields;
         QElapsedTimer waitingForDuration;
+        int attempts = 0;
+        qint64 due = 0;
     };
 
     Encyclopedia *q;
@@ -364,6 +371,12 @@ public:
     bool restoring = false;
     int editors = 0;
     bool ready = false, musicBrainz = false, providerPaused = false;
+    bool preferMusicBrainz = false, sessionKey = false, saveFailed = false;
+    bool prioritizeCurrent = true;
+    int successful = 0, recovered = 0, failed = 0, unmatched = 0;
+    qint64 serviceAvailable = 0;
+    QString currentSong, pauseReason;
+    QHash<QString, QString> biographies;
     int provider, dailyLimit, port;
     QByteArray key;
     QString model;
@@ -389,7 +402,10 @@ public:
         QString details = used < 0 ? "The database is unavailable." :
             QString("AI requests today: %1 of %2.").arg(used).arg(dailyLimit);
         status->setText(QString("%1\n%2 Tracks waiting: %3.").arg(current, details)
-            .arg(qMax(0, int(queue.size()) - (active ? 1 : 0))));
+            .arg(qMax(0, int(queue.size()) - (active ? 1 : 0))) +
+            (musicBrainz ? QString("\nMusicBrainz this session. Successful requests: %1 (%2 after retry). "
+                                   "No match: %3. Failed: %4. Pending: %5.")
+                .arg(successful).arg(recovered).arg(unmatched).arg(failed).arg(queue.size()) : QString()));
     }
 
     void record(const QString &message, bool warning = false) {
@@ -412,7 +428,7 @@ public:
         return ready && (page.read() || databaseError());
     }
 
-    // Reserve a request and mark its fields in one transaction before sending any paid traffic.
+    // Reserve the daily allowance before sending paid traffic, including attempts that fail.
     bool save(Page &page, bool charge = false) {
         auto database = QSqlDatabase::database();
         if (restoring) return false;
@@ -467,9 +483,75 @@ public:
         return databaseError();
     }
 
+    // Only MusicBrainz work survives a restart. Never replay a paid request.
+    bool remember(const Job &job) {
+        if (!musicBrainz) return true;
+        QSqlQuery query;
+        query.prepare("INSERT OR REPLACE INTO catalog_pending VALUES (?,?,?,?,?,?,?,?,?,?)");
+        query.addBindValue(identity(job.track, 3));
+        query.addBindValue(job.track.artist);
+        query.addBindValue(job.track.album);
+        query.addBindValue(job.track.title);
+        query.addBindValue(job.track.durationMs);
+        query.addBindValue(job.force);
+        query.addBindValue(job.step == ReadArtist);
+        query.addBindValue(job.attempts);
+        query.addBindValue(job.due);
+        query.addBindValue(serviceAvailable);
+        return query.exec() || databaseError();
+    }
+
+    void resume() {
+        if (!musicBrainz || !ready || restoring) return;
+        QSqlQuery query;
+        if (!query.exec("SELECT artist,album,title,duration,forced,artistStep,attempts,due,available "
+                        "FROM catalog_pending ORDER BY rowid")) { databaseError(); return; }
+        while (query.next()) {
+            Job job{};
+            job.track.artist = query.value(0).toString();
+            job.track.album = query.value(1).toString();
+            job.track.title = query.value(2).toString();
+            job.track.durationMs = query.value(3).toLongLong();
+            job.force = query.value(4).toBool();
+            job.step = query.value(5).toBool() ? ReadArtist : SearchRecording;
+            job.attempts = query.value(6).toInt();
+            job.due = query.value(7).toLongLong();
+            serviceAvailable = qMax(serviceAvailable, query.value(8).toLongLong());
+            queue.append(job);
+        }
+        if (!queue.isEmpty()) timer.start(0);
+    }
+
+    void finishJob() {
+        const auto job = queue.takeFirst();
+        if (musicBrainz) {
+            QSqlQuery query;
+            query.prepare("DELETE FROM catalog_pending WHERE name=?");
+            query.addBindValue(identity(job.track, 3));
+            if (!query.exec()) databaseError();
+        }
+        timer.start(0);
+    }
+
+    QString providerName() const {
+        return provider == Anthropic ? "Claude" : provider == Google ? "Gemini" :
+               provider == Local ? "the local AI server" : providers[provider];
+    }
+
+    void biography(const Job &job, const QString &text) {
+        if (!job.fields.contains("biography")) return;
+        if (biographies.size() >= 128) biographies.clear();
+        const auto artist = identity(job.track, 1);
+        if (text.isEmpty()) biographies.remove(artist);
+        else biographies.insert(artist, text);
+        emit q->biographyStatusChanged();
+    }
+
     void cancel() {
         timer.stop();
         queue.clear();
+        biographies.clear();
+        emit q->biographyStatusChanged();
         if (active) {
             auto *reply = active.data();
             active = nullptr;
@@ -485,9 +567,15 @@ public:
         const auto key = identity(track, 3);
         for (auto &job : queue) {
             if (identity(job.track, 3) != key) continue;
-            if (force && job.step != Done) job.force = true;
+            if (force && job.step != Done) {
+                job.force = true;
+                if (musicBrainz) remember(job);
+            }
             if (job.step == SearchRecording && track.durationMs > 0) {
-                job.track.durationMs = track.durationMs;
+                if (musicBrainz && job.track.durationMs != track.durationMs) {
+                    job.track.durationMs = track.durationMs;
+                    remember(job);
+                }
                 if (job.waitingForDuration.isValid()) {
                     job.waitingForDuration.invalidate();
                     if (&job == &queue.first() && !active) timer.start(0);
@@ -498,7 +586,7 @@ public:
         return false;
     }
 
-    void enqueue(const Track &track, bool force) {
+    void enqueue(const Track &track, bool force, Page *known = nullptr) {
         if (restoring || !ready || !track.valid()) return;
         if (track.artist.trimmed().isEmpty()) {
             if (force) record("The player did not supply an artist. No search was sent.", true);
@@ -508,30 +596,49 @@ public:
             if (force) record("Enable MusicBrainz or choose an AI provider in Settings first.", true);
             return;
         }
+        currentSong = identity(track, 3);
+        if (force) providerPaused = false;
         if (updateQueuedTrack(track, force)) return;
-        Job job{track, force, SearchRecording, {}, {}};
+        Job job{track, force, musicBrainz ? SearchRecording : AskProvider, {}, {}};
+        if (!musicBrainz) {
+            Page page(track);
+            if (!known && !load(page)) return;
+            job.fields = missingFields(known ? *known : page, force);
+            if (job.fields.isEmpty()) return;
+            biography(job, "Waiting for a biography from " + providerName() + "…");
+        } else if (!remember(job)) return;
         if (musicBrainz && track.source == "YouTube Music" && track.durationMs <= 0)
             job.waitingForDuration.start();
         queue.append(job);
-        if (!active && !timer.isActive()) timer.start(0);
+        if (!active) timer.start(0);
     }
 
-    bool canAsk() {
-        if (providerPaused || provider == Off || dailyLimit == 0) return false;
+    bool canAsk(const Job &job) {
+        if (provider == Off) return false;
+        if (providerPaused) { biography(job, pauseReason); return false; }
+        if (dailyLimit == 0) {
+            biography(job, "AI lookups are off. The daily request limit is zero.");
+            return false;
+        }
         if (model.isEmpty() || (provider == Google &&
             !QRegularExpression("^[a-zA-Z0-9._-]+$").match(model).hasMatch())) {
             providerPaused = true;
-            record("AI lookups are paused. Enter a valid model name and save the encyclopedia settings.", true);
+            pauseReason = "Enter a valid model name for " + providerName() + " in Encyclopedia settings.";
+            biography(job, pauseReason);
+            record(pauseReason, true);
             return false;
         }
         if (provider != Local && (key.isEmpty() || key.contains('\r') || key.contains('\n'))) {
             providerPaused = true;
-            record("AI lookups are paused. Enter the provider’s API key and save the encyclopedia settings.", true);
+            pauseReason = "Enter an API key for " + providerName() + " in Encyclopedia settings.";
+            biography(job, pauseReason);
+            record(pauseReason, true);
             return false;
         }
         auto used = usedToday();
         if (used < 0) return databaseError();
         if (used >= dailyLimit) {
+            biography(job, "Daily AI request limit reached. Lookups resume at local midnight.");
             record("The daily AI request limit has been reached. Lookups can resume tomorrow.");
             return false;
         }
@@ -545,7 +652,7 @@ public:
         const auto &job = queue.first();
         if (job.step != AskProvider) {
             request.setRawHeader("User-Agent",
-                "PrettyPresenter/0.3.0 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
+                "PrettyPresenter/0.4.0 (https://github.com/AlfredoLlaquet/prettypresenterapp)");
             sinceMusicBrainz.start();
         }
         current = job.step == SearchRecording ? "Looking up a recording on MusicBrainz." :
@@ -557,6 +664,7 @@ public:
             if (reply->bytesAvailable() > 2 * 1024 * 1024) reply->abort();
         });
         connect(reply, &QNetworkReply::finished, this, &Private::complete);
+        if (job.step == AskProvider) biography(job, "Retrieving the biography from " + providerName() + "…");
         record(current);
     }
 
@@ -568,15 +676,36 @@ public:
             updateStatus();
             return;
         }
+        if (musicBrainz) {
+            const auto now = QDateTime::currentMSecsSinceEpoch();
+            int first = -1, preferred = -1;
+            qint64 wait = 3600000;
+            for (int i = 0; i < queue.size(); ++i) {
+                const auto &candidate = queue.at(i);
+                const auto remaining = qMax(serviceAvailable, candidate.due) - now;
+                if (remaining > 0) { wait = qMin(wait, remaining); continue; }
+                if (first < 0) first = i;
+                if (!prioritizeCurrent || identity(candidate.track, 3) == currentSong) {
+                    preferred = i;
+                    break;
+                }
+            }
+            if (first < 0) {
+                current = "MusicBrainz is busy. The app will retry automatically.";
+                updateStatus();
+                timer.start(int(wait));
+                return;
+            }
+            queue.move(preferred < 0 ? first : preferred, 0);
+        }
         auto &job = queue.first();
         Page page(job.track);
         if (!load(page)) { cancel(); return; }
         while (job.step != Done) {
             if (job.step == AskProvider) {
                 job.fields = missingFields(page, job.force);
-                if (!job.fields.isEmpty() && canAsk()) {
+                if (!job.fields.isEmpty() && canAsk(job)) {
                     auto body = makeBody(provider, model, job.track, job.fields);
-                    for (const auto &field : job.fields) page.owner(field).facts.insert("requested", true);
                     if (!save(page, true)) { cancel(); return; }
                     send(requestFor(provider, model, port, key), body);
                     return;
@@ -607,12 +736,30 @@ public:
                 }
                 auto url = search ? recordingSearch(job.track) :
                     QUrl("https://musicbrainz.org/ws/2/artist/" + id + "?fmt=json&inc=genres+url-rels");
+                prioritizeCurrent = identity(job.track, 3) != currentSong;
                 send(QNetworkRequest(url));
                 return;
             }
-            job.step = search ? ReadArtist : AskProvider;
+            job.step = search ? ReadArtist : Done;
         }
-        queue.removeFirst();
+        finishJob();
+    }
+
+    void defer(Job &job, QNetworkReply *reply, const QString &reason) {
+        const auto now = QDateTime::currentMSecsSinceEpoch();
+        // Wait at least as long as the service requests, in either HTTP format.
+        const auto hint = reply->rawHeader("Retry-After").trimmed();
+        bool seconds = false;
+        const auto delay = hint.toInt(&seconds);
+        const auto requested = seconds ? now + 1000LL * delay :
+            QDateTime::fromString(QString::fromLatin1(hint), Qt::RFC2822Date).toMSecsSinceEpoch();
+        const int backoff = qMin(900, 5 << qBound(0, job.attempts, 8));
+        ++job.attempts;
+        job.due = qMax(requested, now + 1000LL * backoff);
+        serviceAvailable = qMax(requested, now + 5000LL);
+        if (!remember(job)) { cancel(); return; }
+        queue.move(0, queue.size()-1);
+        record("MusicBrainz is temporarily unavailable (" + reason + "). The app will try again.");
         timer.start(0);
     }
 
@@ -636,18 +783,36 @@ public:
             bool recognized = false;
             for (const auto &field : job.fields) {
                 if (!description.value(field).isString()) continue;
-                recognized = true;
                 QString value = description.value(field).toString().simplified();
-                if (field == "year" || field == "albumYear" || field == "formed") value = dateYear(value);
-                if (value.size() <= (field == "biography" ? 1500 : 240)) page.owner(field).put(field, value);
+                if (!value.isEmpty() && (field == "year" || field == "albumYear" || field == "formed")) {
+                    value = dateYear(value);
+                    if (value.isEmpty()) continue;
+                }
+                if (value.size() > (field == "biography" ? 1500 : 240)) continue;
+                recognized = true;
+                auto &owner = page.owner(field);
+                owner.facts.insert("answered/" + field, true);
+                if (job.force || owner.value(field).isEmpty()) owner.put(field, value);
             }
             if (!recognized) {
                 warning = true;
                 providerPaused = statusCode == 401 || statusCode == 403 || statusCode == 429 || statusCode == 404;
-                message = providers[provider] + " returned no usable information (" + reason + "). ";
-                message += providerPaused ? "Check the provider, model, key and quota, then save the settings to resume." :
-                    "Use Refresh to try this recording again.";
-            } else message = "Saved the reply from " + providers[provider] + ".";
+                if (statusCode == 401 || statusCode == 403)
+                    pauseReason = providerName() + " denied access. Check your API key and account permissions.";
+                else if (statusCode == 429)
+                    pauseReason = providerName() + " reached a request or account limit. Check your quota or refresh later.";
+                else if (statusCode == 404)
+                    pauseReason = "Check the model for " + providerName() + " in Encyclopedia settings.";
+                else
+                    pauseReason = "Could not retrieve information from " + providerName() +
+                                  " (" + reason + "). Use Refresh music information to try again.";
+                message = pauseReason;
+                biography(job, message);
+            } else {
+                message = "Saved the reply from " + providerName() + ".";
+                biography(job, page.artist.value("biography").isEmpty()
+                    ? "No biography was available from " + providerName() + "." : QString());
+            }
             job.step = Done;
         } else {
             const bool search = job.step == SearchRecording;
@@ -655,24 +820,37 @@ public:
             bool valid = search ? response.value("recordings").isArray() :
                 response.value("id").toString() == page.artist.value("musicbrainz");
             qint64 next = -1;
+            if (!valid && (!statusCode || statusCode == 408 || statusCode == 429 || statusCode >= 500 ||
+                           (statusCode == 200 && reply->error() != QNetworkReply::NoError))) {
+                defer(job, reply, reason);
+                return;
+            }
             if (!valid) {
+                ++failed;
                 next = QDateTime::currentSecsSinceEpoch() + 600;
                 message = "MusicBrainz lookup failed (" + reason + "). "
                           "The app can try again on a later play after ten minutes.";
                 warning = true;
             } else if (search && !readRecording(response, job.track, page)) {
+                ++unmatched;
                 next = QDateTime::currentSecsSinceEpoch() + 7 * 86400;
                 message = "No matching recording on MusicBrainz. The app can check again after a week.";
             } else {
+                ++successful;
+                if (job.attempts) ++recovered;
                 if (!search) readArtist(response, page.artist);
                 message = search ? "Saved the MusicBrainz recording details." : "Saved the MusicBrainz artist details.";
             }
             entry.facts.insert("nextSearch", next);
-            job.step = search ? ReadArtist : AskProvider;
+            job.step = search && valid ? ReadArtist : Done;
+            job.attempts = 0;
+            job.due = 0;
         }
         if (!save(page)) { cancel(); return; }
         const Track track = job.track;
-        timer.start(0);
+        if (job.step == Done) finishJob();
+        else if (remember(job)) timer.start(0);
+        else cancel();
         record(message, warning);
         emit q->updated(track, page.info());
     }
@@ -687,7 +865,11 @@ bool Encyclopedia::initialize() {
     d->ready = query.exec("CREATE TABLE IF NOT EXISTS catalog_entries "
                           "(name TEXT PRIMARY KEY, facts BLOB NOT NULL, edits BLOB NOT NULL)") &&
                query.exec("CREATE TABLE IF NOT EXISTS catalog_usage "
-                          "(day TEXT PRIMARY KEY, requests INTEGER NOT NULL)");
+                          "(day TEXT PRIMARY KEY, requests INTEGER NOT NULL)") &&
+               query.exec("CREATE TABLE IF NOT EXISTS catalog_pending "
+                          "(name TEXT PRIMARY KEY, artist TEXT, album TEXT, title TEXT, duration INTEGER, "
+                          "forced INTEGER, artistStep INTEGER, attempts INTEGER, due INTEGER, available INTEGER)");
+    if (d->ready) d->resume();
     return d->ready || d->databaseError();
 }
 
@@ -698,16 +880,42 @@ bool Encyclopedia::prepareRestore() {
     return true;
 }
 
-void Encyclopedia::resumeAfterRestore() {
+void Encyclopedia::resumeAfterRestore(bool replaced) {
+    if (!d->restoring) return;
     d->restoring = false;
+    if (replaced && !QSqlQuery().exec("DELETE FROM catalog_pending")) d->databaseError();
+    d->resume();
 }
 
 Info Encyclopedia::lookup(const Track &track, bool requestMissing) {
     if (!track.valid()) return {};
     Page page(track);
     if (!d->load(page)) return {};
-    if (requestMissing && track.playing) d->enqueue(track, false);
+    if (!d->restoring && (!track.genre.isEmpty() || !track.year.isEmpty())) {
+        bool changed = false;
+        const auto supply = [&](const QString &field, const QString &value) {
+            auto &owner = page.owner(field);
+            if (value.isEmpty() || owner.edits.contains(field) || !owner.value(field).isEmpty()) return;
+            owner.put(field, value);
+            changed = true;
+        };
+        supply("genre", track.genre.simplified().left(240));
+        // A player generally reports the year of this edition. Keep the
+        // original release year independent when we know the album.
+        supply(page.album.key.isEmpty() ? "year" : "albumYear", dateYear(track.year));
+        if (changed) d->save(page);
+    }
+    if (requestMissing && track.playing) d->enqueue(track, false, &page);
     return page.info();
+}
+
+QString Encyclopedia::biographyStatus(const Track &track) const {
+    return d->biographies.value(identity(track, 1));
+}
+
+void Encyclopedia::stop() {
+    d->cancel();
+    d->restoring = true;
 }
 
 void Encyclopedia::refresh(const Track &track) {
@@ -728,7 +936,7 @@ QWidget *Encyclopedia::settingsWidget() {
     auto *layout = new QVBoxLayout(content);
     layout->addWidget(description("The encyclopedia keeps the information it learns on this computer. "
         "MusicBrainz receives the song title and artist when you enable it. "
-        "An AI provider also receives the album name. "
+        "When you select AI, the app sends the song title, artist and album to that provider and stops using MusicBrainz. "
         "The app never sends audio or your play counts."));
     auto *musicBrainz = new QCheckBox("Look up recordings and artists on MusicBrainz");
     musicBrainz->setChecked(d->musicBrainz);
@@ -765,28 +973,62 @@ QWidget *Encyclopedia::settingsWidget() {
         "The limit covers all providers and resets at local midnight. Zero stops AI requests."));
     layout->addWidget(box);
 
-    auto updateProvider = [=](int index) {
+    auto *save = new QPushButton("Save encyclopedia settings");
+    auto *feedback = description("");
+    save->setObjectName("catalogSave");
+    musicBrainz->setObjectName("catalogMusicBrainz");
+    musicBrainz->setProperty("whenOff", d->preferMusicBrainz);
+    model->setObjectName("catalogModel");
+    keyHint->setObjectName("catalogKeyHint");
+    layout->addWidget(save, 0, Qt::AlignLeft);
+    layout->addWidget(feedback);
+
+    const auto changed = [=] {
+        const int index = provider->currentIndex();
+        const bool pasted = !key->text().trimmed().isEmpty();
+        save->setEnabled(d->saveFailed || index != d->provider ||
+            musicBrainz->property("whenOff").toBool() != d->preferMusicBrainz ||
+            model->text().trimmed() != d->model || pasted ||
+            port->value() != d->port || limit->value() != d->dailyLimit);
+        feedback->clear();
+        if (index == Off || index == Local) return;
+        const auto variable = QString::fromLatin1(keyNames[index]);
+        const bool fromSession = index == d->provider && d->sessionKey;
+        const bool fromEnvironment = index == d->provider ? !d->key.isEmpty() :
+            !qgetenv(keyNames[index].constData()).trimmed().isEmpty();
+        key->setPlaceholderText(fromSession || fromEnvironment ? "Leave blank to keep this key" :
+                                                                "Paste an API key");
+        if (pasted)
+            keyHint->setText("After you save, the app will use the pasted key until you quit.");
+        else if (fromSession)
+            keyHint->setText("Using the key you pasted for this session. For future sessions, set " + variable + ".");
+        else if (fromEnvironment)
+            keyHint->setText((index == d->provider ? "Using the API key from " : "After you save, the app will use ") +
+                             variable + ". A pasted key overrides it for this session.");
+        else
+            keyHint->setText("No API key found. Set " + variable + " before opening the app or paste a key for this session.");
+    };
+    const auto updateProvider = [=](int index) {
         key->clear();
-        if (index != Off && index != Local) {
-            key->setPlaceholderText(index == d->provider && !d->key.isEmpty() ? "Leave blank to keep the current key" :
-                "Paste a key or use the environment variable");
-            keyHint->setText("A pasted key lasts until you quit the app. For future sessions, set " +
-                QString::fromLatin1(keyNames[index]) + " in the app’s environment.");
-        }
+        musicBrainz->setEnabled(index == Off);
+        musicBrainz->setChecked(index == Off && musicBrainz->property("whenOff").toBool());
         form->setRowVisible(model, index != Off);
         form->setRowVisible(key, index != Off && index != Local);
         form->setRowVisible(keyHint, index != Off && index != Local);
         form->setRowVisible(port, index == Local);
-        if (index != d->provider) model->setText(models[index]);
-        else model->setText(d->model);
+        model->setText(index == d->provider ? d->model : models[index]);
+        changed();
     };
+    connect(musicBrainz, &QCheckBox::toggled, content, [=](bool enabled) {
+        if (provider->currentIndex() == Off) musicBrainz->setProperty("whenOff", enabled);
+        changed();
+    });
+    connect(model, &QLineEdit::textChanged, content, changed);
+    connect(key, &QLineEdit::textChanged, content, changed);
+    connect(limit, &QSpinBox::valueChanged, content, changed);
+    connect(port, &QSpinBox::valueChanged, content, changed);
+    connect(provider, &QComboBox::currentIndexChanged, content, updateProvider);
     updateProvider(d->provider);
-    connect(provider, &QComboBox::currentIndexChanged, this, updateProvider);
-    auto *save = new QPushButton("Save encyclopedia settings");
-    auto *feedback = description("");
-    save->setObjectName("catalogSave");
-    layout->addWidget(save, 0, Qt::AlignLeft);
-    layout->addWidget(feedback);
     connect(save, &QPushButton::clicked, this, [=] {
         auto index = provider->currentIndex();
         if (index != Off && model->text().trimmed().isEmpty()) {
@@ -799,7 +1041,7 @@ QWidget *Encyclopedia::settingsWidget() {
             if (index == d->provider) credential = d->key;
             if (credential.isEmpty()) credential = qgetenv(keyNames[index].constData()).trimmed();
         }
-        key->clear();
+        d->sessionKey = !key->text().trimmed().isEmpty() || (index == d->provider && d->sessionKey);
         d->cancel();
         d->key = credential;
         d->provider = index;
@@ -807,17 +1049,20 @@ QWidget *Encyclopedia::settingsWidget() {
         d->model = model->text().trimmed();
         d->port = port->value();
         d->dailyLimit = limit->value();
-        d->musicBrainz = musicBrainz->isChecked();
+        d->preferMusicBrainz = musicBrainz->property("whenOff").toBool();
+        d->musicBrainz = index == Off && d->preferMusicBrainz;
         PresenterSettings settings;
-        settings.setValue("catalog/musicBrainz", d->musicBrainz);
+        settings.setValue("catalog/musicBrainz", d->preferMusicBrainz);
         settings.setValue("catalog/provider", d->provider);
         settings.setValue("catalog/model", d->model);
         settings.setValue("catalog/port", d->port);
         settings.setValue("catalog/limit", d->dailyLimit);
         settings.sync();
+        d->saveFailed = settings.status() != QSettings::NoError;
+        d->resume();
         updateProvider(index);
         d->updateStatus();
-        if (settings.status() != QSettings::NoError)
+        if (d->saveFailed)
             feedback->setText("These settings are active, but the app could not save them for next time.");
         else if (index != Off && index != Local && credential.isEmpty())
             feedback->setText("Settings saved. AI requests need an API key.");
@@ -846,6 +1091,7 @@ QWidget *Encyclopedia::settingsWidget() {
     });
     connect(cancel, &QPushButton::clicked, this, [=] {
         d->cancel();
+        if (!QSqlQuery().exec("DELETE FROM catalog_pending")) d->databaseError();
         d->record("Canceled pending lookups. A provider may still process a request it received.");
     });
     d->updateStatus();

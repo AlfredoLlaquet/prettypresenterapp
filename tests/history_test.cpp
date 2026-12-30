@@ -102,14 +102,14 @@ int main(int argc, char **argv)
         clock.send(first);
         first.positionMs = 25000; // Seeking backward must not create another play.
         clock.send(first);
-        CHECK(history.stats(first).artistMs == 2000);
+        CHECK(history.stats(first).artistPlays == 0);
         first.playing = false;
         clock.send(first);
         clock.send(first, 100000);
         first.playing = true;
         clock.send(first);
         Stats results = history.stats(first);
-        CHECK(results.plays == 1 && results.artistMs == 3000);
+        CHECK(results.plays == 1 && results.artistPlays == 1);
         CHECK(results.first.toMSecsSinceEpoch() == clock.epoch);
         CHECK(!results.previous.isValid());
 
@@ -118,7 +118,7 @@ int main(int argc, char **argv)
         first.id = "new transient identifier";
         first.source = "Player B";
         clock.send(first);
-        CHECK(history.stats(first).artistMs == 4000);
+        CHECK(history.stats(first).artistPlays == 1);
         first.positionMs = 179600;
         clock.send(first);
         first.positionMs = 600;
@@ -128,7 +128,7 @@ int main(int argc, char **argv)
         CHECK(history.stats(first).previous.toMSecsSinceEpoch() == clock.epoch);
         clock.send(first, 3000);
         CHECK(history.stats(first).plays == 2);
-        CHECK(history.stats(first).artistMs == 9000);
+        CHECK(history.stats(first).artistPlays == 2);
 
         auto second = song("Más música");
         second.album.clear();
@@ -140,12 +140,12 @@ int main(int argc, char **argv)
         clock.send({});
         clock.send({}, 3000);
         CHECK(history.stats(second).plays == 0);
-        CHECK(history.stats(second).artistMs == 12000);
+        CHECK(history.stats(second).artistPlays == 2);
         history.setThreshold(2);
         CHECK(history.stats(second).plays == 1);
         history.setThreshold(0);
         CHECK(history.stats(first).plays == 2);
-        CHECK(history.stats(first).artistMs == 12000);
+        CHECK(history.stats(first).artistPlays == 3);
         CHECK(scalar("SELECT COUNT(*) FROM history_play") == 3);
 
         Info facts;
@@ -163,6 +163,8 @@ int main(int argc, char **argv)
         clock.send(song("It’s a song", "AN ARTIST"));
         CHECK(history.stats(first).plays == 2 && history.stats(live).plays == 1);
         CHECK(history.stats(song("It’s a song", "AN ARTIST")).plays == 1);
+        CHECK(history.stats(live).artistPlays == 4 && history.stats(first).artistPlays == 4);
+        CHECK(history.stats(song("It’s a song", "AN ARTIST")).artistPlays == 1);
         auto anonymous = song("Don't drop me [100%_]", {});
         anonymous.album.clear();
         clock.send(anonymous);

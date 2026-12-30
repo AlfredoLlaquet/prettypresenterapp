@@ -50,7 +50,7 @@ class Scripting(dbus.service.Object):
         assert name == path
         self.script = Path(path)
         source = self.script.read_text()
-        assert APP in source and 'w.caption === "Pretty Presenter"' in source
+        assert APP in source and 'w.caption === "Pretty Presenter™"' in source
         assert "w.skipTaskbar = true" in source and "w.keepAbove =" in source
         return 81
 

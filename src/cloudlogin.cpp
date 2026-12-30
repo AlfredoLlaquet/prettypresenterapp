@@ -48,8 +48,8 @@ QJsonObject readJson(const QString &filename)
 void answer(QTcpSocket *socket, bool accepted)
 {
     const QByteArray body = accepted
-        ? "Pretty Presenter received the sign-in response. You can close this tab and return to Pretty Presenter."
-        : "This request does not match the sign-in in Pretty Presenter.";
+        ? "Pretty Presenter™ received the sign-in response. You can close this tab and return to Pretty Presenter™."
+        : "This request does not match the sign-in in Pretty Presenter™.";
     const QByteArray status = accepted ? "200 OK" : "400 Bad Request";
     socket->write("HTTP/1.1 " + status + "\r\nConnection: close\r\nCache-Control: no-store\r\n"
                   "Referrer-Policy: no-referrer\r\nContent-Type: text/plain; charset=utf-8\r\n"
@@ -66,7 +66,7 @@ bool Provider::browserGrant(const QString &client, QByteArray &grant)
     QTcpServer listener;
     listener.setProxy(QNetworkProxy::NoProxy);
     if (!listener.listen(QHostAddress::LocalHost, 0))
-        return fail("Pretty Presenter could not listen for the Google sign-in response on this computer.");
+        return fail("Pretty Presenter™ could not listen for the Google sign-in response on this computer.");
     const auto redirect = "http://127.0.0.1:" + QByteArray::number(listener.serverPort()) + "/";
     const auto state = randomValue();
     const auto verifier = randomValue();
@@ -123,7 +123,7 @@ bool Provider::browserGrant(const QString &client, QByteArray &grant)
     }, Qt::QueuedConnection);
     loop.exec();
     if (cancelled()) return fail("The sign-in was canceled.");
-    if (failed->load()) return fail("Pretty Presenter could not open your browser for Google sign-in.");
+    if (failed->load()) return fail("Pretty Presenter™ could not open your browser for Google sign-in.");
     if (!answered) return fail("Google sign-in timed out.");
     if (code.isEmpty()) return fail("Google Drive access was not granted.");
     grant = "grant_type=authorization_code&code=" + code + "&code_verifier=" + verifier
@@ -168,7 +168,7 @@ bool Provider::desktopSignIn(const QString &clientFile, const QString &session, 
     if (access.isEmpty() || refresh.isEmpty() || seconds < 1)
         return reconnect("Google did not return a usable sign-in.");
     if (response.contains("scope") && response.value("scope").toString() != driveScope)
-        return reconnect("Google returned different permissions. Use a separate Google desktop client for Pretty Presenter.");
+        return reconnect("Google returned different permissions. Use a separate Google desktop client for Pretty Presenter™.");
     const QJsonObject data{{"client_id", id}, {"access_token", access}, {"refresh_token", refresh},
                            {"scope", driveScope}, {"expires", QDateTime::currentSecsSinceEpoch() + seconds}};
     // Keep the existing session until Drive confirms the account.

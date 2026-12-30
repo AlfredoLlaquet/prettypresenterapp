@@ -3,6 +3,8 @@
 #include "storage.h"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QElapsedTimer>
@@ -29,7 +31,8 @@ public:
         : QNetworkReply(parent), response(data) {
         setRequest(request);
         setUrl(request.url());
-        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, 200);
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, data == "busy" ? 503 : 200);
+        if (data == "busy") setRawHeader("Retry-After", "6");
         open(QIODevice::ReadOnly);
         QTimer::singleShot(5, this, [this] {
             if (isFinished()) return;
@@ -178,7 +181,7 @@ int main(int argc, char **argv) {
         CHECK(server.requests.isEmpty());
     }
     settings.setValue("catalog/musicBrainz", true);
-    settings.setValue("catalog/provider", 1);
+    settings.setValue("catalog/provider", 0);
     settings.setValue("catalog/limit", 3);
     qputenv("PRETTYPRESENTER_OPENAI_API_KEY", "dummy-credential");
     qputenv("PRETTYPRESENTER_ANTHROPIC_API_KEY", "other-credential");
@@ -202,7 +205,7 @@ int main(int argc, char **argv) {
         "genres":[{"name":"pop","count":1},{"name":"blues","count":5}]
     })");
     server.replies.append(R"({"output":[{"type":"reasoning"},{"type":"message","content":[
-        {"type":"output_text","text":"{\"biography\":\"A blues quartet.\",\"related\":\"Another Artist\"}"}]}]})");
+        {"type":"output_text","text":"{\"biography\":\"A blues quartet.\",\"related\":\"Another Artist\",\"genre\":\"blues\"}"}]}]})");
     {
         Encyclopedia book(server, nullptr);
         CHECK(book.initialize());
@@ -222,7 +225,30 @@ int main(int argc, char **argv) {
         book.updateDuration(changing);
         changing.durationMs = 0;
         book.lookup(changing);
+        CHECK(waitFor([&] { return updates == 2; }));
+        CHECK(book.biographyStatus(song).isEmpty());
+        std::unique_ptr<QWidget> options(book.settingsWidget());
+        auto *choice = options->findChild<QComboBox *>("catalogProvider");
+        auto *music = options->findChild<QCheckBox *>("catalogMusicBrainz");
+        auto *save = options->findChild<QPushButton *>("catalogSave");
+        auto *hint = options->findChild<QLabel *>("catalogKeyHint");
+        CHECK(choice && music && save && hint && !save->isEnabled());
+        CHECK(music->isChecked() && music->isEnabled());
+        choice->setCurrentIndex(1);
+        CHECK(!music->isChecked() && !music->isEnabled() && save->isEnabled());
+        choice->setCurrentIndex(0);
+        CHECK(music->isChecked() && music->isEnabled() && !save->isEnabled());
+        choice->setCurrentIndex(1);
+        save->click();
+        CHECK(!save->isEnabled() && hint->text().startsWith("Using the API key from PRETTYPRESENTER_OPENAI"));
+        CHECK(!hint->text().contains("credential"));
+        book.lookup(song);
+        CHECK(book.biographyStatus(song).contains("OpenAI"));
+        auto unrelated = song;
+        unrelated.artist = "Another artist";
+        CHECK(book.biographyStatus(unrelated).isEmpty());
         CHECK(waitFor([&] { return updates == 3; }));
+        CHECK(book.biographyStatus(song).isEmpty());
         CHECK(received.year == "2018" && received.albumYear == "2019");
         CHECK(received.displayYear() == "2018" && received.displayAlbumYear() == "2019");
         CHECK(received.coverUrl.startsWith("https://coverartarchive.org/"));
@@ -329,30 +355,81 @@ int main(int argc, char **argv) {
         bad.title = "Bad reply";
         book.lookup(bad);
         waitFor([] { return false; }, 50);
-        CHECK(server.requests.size() == 7);
+        CHECK(waitFor([&] { return server.requests.size() == 8; }));
+        auto another = song;
+        another.artist = "Limit";
+        book.lookup(another);
+        CHECK(waitFor([&] { return book.biographyStatus(another).contains("limit reached"); }));
+        CHECK(server.requests.size() == 8);
     }
 
     for (const auto &name : settings.allKeys()) CHECK(!settings.value(name).toString().contains("credential"));
     QSqlQuery query("SELECT requests FROM catalog_usage");
-    CHECK(query.next() && query.value(0).toInt() == 5);
+    CHECK(query.next() && query.value(0).toInt() == 6);
     query.finish();
     {
         settings.setValue("catalog/provider", 1);
+        settings.setValue("catalog/limit", 7);
+        settings.setValue("catalog/musicBrainz", true);
         Encyclopedia book(server, nullptr);
         CHECK(book.initialize());
         std::unique_ptr<QWidget> options(book.settingsWidget());
         auto *key = options->findChild<QLineEdit *>("catalogKey");
         auto *save = options->findChild<QPushButton *>("catalogSave");
-        CHECK(key && save);
+        auto *hint = options->findChild<QLabel *>("catalogKeyHint");
+        auto *music = options->findChild<QCheckBox *>("catalogMusicBrainz");
+        CHECK(key && save && hint && music && !music->isEnabled() && !music->isChecked());
+        CHECK(!save->isEnabled());
+        key->setText("pasted-credential");
+        CHECK(save->isEnabled() && hint->text().contains("After you save"));
+        key->clear();
+        CHECK(!save->isEnabled());
         key->setText("pasted-credential");
         save->click();
-        CHECK(key->text().isEmpty());
+        CHECK(key->text().isEmpty() && !save->isEnabled());
+        CHECK(hint->text().contains("key you pasted") && !hint->text().contains("credential"));
         server.replies.append(R"({"output":[{"type":"message","content":[
             {"type":"output_text","text":"{\"year\":\"2016\"}"}]}]})");
         book.refresh(song);
         CHECK(waitFor([&] { return book.lookup(song, false).year == "2016"; }));
         CHECK(server.requests.last().rawHeader("Authorization") == "Bearer pasted-credential");
         for (const auto &name : settings.allKeys()) CHECK(!settings.value(name).toString().contains("credential"));
+    }
+    settings.setValue("catalog/provider", 0);
+    Track pending = song;
+    pending.artist = "Retry";
+    pending.year = "2001-02-03";
+    pending.genre = "Pop";
+    QElapsedTimer retry;
+    {
+        Encyclopedia book(server, nullptr);
+        CHECK(book.initialize());
+        server.replies.append("busy");
+        int warnings = 0;
+        QObject::connect(&book, &Encyclopedia::problem, &book, [&](QString) { ++warnings; });
+        retry.start();
+        const auto facts = book.lookup(pending);
+        CHECK(facts.genre == "Pop" && facts.displayYear() == "2001" && facts.year.isEmpty());
+        CHECK(waitFor([&] {
+            QSqlQuery check("SELECT attempts FROM catalog_pending");
+            return check.next() && check.value(0).toInt() == 1;
+        }));
+        CHECK(!warnings && book.biographyStatus(pending).isEmpty());
+    }
+    {
+        const auto before = server.requests.size();
+        Encyclopedia book(server, nullptr);
+        server.replies.append(R"({"recordings":[]})");
+        CHECK(book.initialize());
+        CHECK(waitFor([&] { return server.requests.size() > before; }, 12000));
+        CHECK(retry.elapsed() >= 5900);
+        CHECK(waitFor([&] {
+            QSqlQuery check("SELECT COUNT(*) FROM catalog_pending");
+            return check.next() && check.value(0).toInt() == 0;
+        }));
+        book.lookup(pending);
+        waitFor([] { return false; }, 120);
+        CHECK(server.requests.size() == before + 1);
     }
     std::puts("Encyclopedia checks passed. All replies came from local fixtures.");
     return 0;

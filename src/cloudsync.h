@@ -15,6 +15,7 @@ struct Request {
     QString confirmation;  // The drive state the person agreed to replace or use.
     std::function<bool()> canceled;
     std::function<void(const QString &)> activity;
+    std::function<void(int, int)> progress;
     // Finish the active listen before replacing local music. Return false on cancellation.
     std::function<bool()> beforeReplace;
 };

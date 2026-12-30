@@ -111,9 +111,11 @@
         const labels = text(bar.querySelector(".byline, .subtitle")).split(/\s*[•·]\s*/);
         const title = text(bar.querySelector(".title")) || navigator.mediaSession?.metadata?.title;
         if (!title) return {};
-        const album = labels[1] && !/^\d{4}$/.test(labels[1]) ? labels[1] : "";
+        const year = labels.length > 1 && /^\d{4}$/.test(labels[labels.length - 1]) ? labels.pop() : "";
+        const album = labels[1] || "";
         const image = bar.querySelector("#thumbnail img, img.image, img");
         const song = {
+            year,
             title: title.slice(0, 2048),
             artist: (labels[0] || navigator.mediaSession?.metadata?.artist || "").slice(0, 2048),
             album: (album || navigator.mediaSession?.metadata?.album || "").slice(0, 2048),

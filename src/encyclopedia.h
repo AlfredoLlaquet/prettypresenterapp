@@ -13,15 +13,18 @@ public:
     Encyclopedia(QNetworkAccessManager &network, QObject *parent);
     bool initialize();
     Info lookup(const Track &track, bool requestMissing = true);
+    QString biographyStatus(const Track &track) const;
+    void stop();
     void updateDuration(const Track &track);
     bool prepareRestore();
-    void resumeAfterRestore();
+    void resumeAfterRestore(bool replaced = false);
     QWidget *settingsWidget();
     void edit(const Track &track);
     void refresh(const Track &track);
 
 signals:
     void updated(Track track, Info info);
+    void biographyStatusChanged();
     void problem(QString message);
 
 private:

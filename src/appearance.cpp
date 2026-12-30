@@ -112,7 +112,7 @@ public:
             auto name = QInputDialog::getText(this,"Save layout","Layout name").trimmed();
             if (name.isEmpty()) return;
             if (Design::presets().contains(name,Qt::CaseInsensitive)) {
-                QMessageBox::information(this,"Save layout","Choose a name other than one of the four built-in layouts.");
+                QMessageBox::information(this,"Save layout","Choose a name other than a built-in layout.");
                 return;
             }
             auto values = PresenterSettings().value("savedLayouts").toMap();

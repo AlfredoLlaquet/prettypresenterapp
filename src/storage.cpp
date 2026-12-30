@@ -40,7 +40,7 @@ bool copyVerified(const QString &from, const QString &to, QString &error)
     if (QFileInfo(from).isSymLink() || !QFileInfo(from).isFile() || target.isSymLink()) return false;
     if (target.exists()) {
         if (target.isFile() && identical(from, to)) return true;
-        error = QObject::tr("The files %1 and %2 differ. Pretty Presenter kept both. Quit the app and move the copy you want to set aside to a separate folder before trying again.").arg(from, to);
+        error = QObject::tr("The files %1 and %2 differ. Pretty Presenter™ kept both. Quit the app and move the copy you want to set aside to a separate folder before trying again.").arg(from, to);
         return false;
     }
     QFile source(from);
@@ -122,7 +122,7 @@ bool migrate(QString &error, QString &warning)
     const auto previous = base() + "/Pretty Apps/Pretty Presenter";
     const auto settingsPath = folder + "/settings.ini";
     if (folder.isEmpty() || QFileInfo(folder).isSymLink() || QFileInfo(settingsPath).isSymLink()) {
-        error = QObject::tr("Check the Pretty Presenter data folder and its settings file.");
+        error = QObject::tr("Check the Pretty Presenter™ data folder and its settings file.");
         return false;
     }
     PresenterSettings settings;
@@ -138,7 +138,7 @@ bool migrate(QString &error, QString &warning)
         oldLock->setStaleLockTime(0);
         if (QFileInfo(previous).isSymLink() || QFileInfo(base() + "/Pretty Apps").isSymLink() ||
             !oldLock->tryLock(0)) {
-            error = QObject::tr("Quit the earlier version of Pretty Presenter and check your access to %1 before trying again.").arg(previous);
+            error = QObject::tr("Quit the earlier version of Pretty Presenter™ and check your access to %1 before trying again.").arg(previous);
             return false;
         }
     }
@@ -193,7 +193,7 @@ bool migrate(QString &error, QString &warning)
     }
     if (!copyFolder(previous + "/backups", folder + "/backups", copied, error)) return false;
     if (QFileInfo::exists(source) && (!QFileInfo(target).size() || !validDatabase(target))) {
-        error = QObject::tr("The copy of %1 did not pass the database check. Pretty Presenter kept the original.").arg(source);
+        error = QObject::tr("The copy of %1 did not pass the database check. Pretty Presenter™ kept the original.").arg(source);
         return false;
     }
     for (const auto &key : keys) settings.setValue(key, old->value(key));

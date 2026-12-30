@@ -52,6 +52,8 @@ Track readTrack(const QJsonObject &item)
     track.title = textField(item, "title");
     track.artist = textField(item, "artist");
     track.album = textField(item, "album");
+    track.year = textField(item, "year");
+    track.genre = textField(item, "genre");
     track.id = textField(item, "id");
     track.playing = item.value("playing").toBool();
     track.durationMs = qMax<qint64>(0, item.value("durationMs").toInteger());
@@ -120,7 +122,7 @@ public:
             if (check.waitForConnected(100) || !QLocalServer::removeServer(name) ||
                 !channel.listen(name)) {
                 emit owner->problem("The browser extension could not connect to this copy of "
-                                    "Pretty Presenter. Other players are still available.");
+                                    "Pretty Presenter™. Other players are still available.");
                 return;
             }
         }
@@ -298,6 +300,8 @@ Track readMpris(const QString &service, const QVariantMap &values)
     song.title = metadata.value("xesam:title").toString().trimmed();
     song.artist = metadata.value("xesam:artist").toStringList().join(", ").trimmed();
     song.album = metadata.value("xesam:album").toString().trimmed();
+    song.year = metadata.value("xesam:contentCreated").toString().trimmed();
+    song.genre = metadata.value("xesam:genre").toStringList().join(", ").trimmed();
     song.artUrl = metadata.value("mpris:artUrl").toString();
     song.id = metadata.value("mpris:trackid").value<QDBusObjectPath>().path();
     song.durationMs = qMax<qint64>(0, metadata.value("mpris:length").toLongLong() / 1000);
@@ -459,6 +463,8 @@ function current(provider) {
         title: song.name(),
         artist: optional(() => song.artist(), ''),
         album: optional(() => song.album(), ''),
+        year: spotify ? '' : optional(() => String(song.year()), ''),
+        genre: spotify ? '' : optional(() => song.genre(), ''),
         id: optional(() => String(spotify ? song.id() : song.persistentID()), ''),
         playing: status === 'playing',
         durationMs: Math.round(duration * (spotify ? 1 : 1000)),
@@ -645,6 +651,12 @@ struct SessionReader : QObject {
                     song.title = asString(details.Title());
                     song.artist = asString(details.Artist());
                     song.album = asString(details.AlbumTitle());
+                    if (const auto genres = details.Genres()) {
+                        for (const auto &genre : genres) {
+                            if (!song.genre.isEmpty()) song.genre += ", ";
+                            song.genre += asString(genre);
+                        }
+                    }
                     if (song.artist.isEmpty())
                         song.artist = asString(details.AlbumArtist());
 

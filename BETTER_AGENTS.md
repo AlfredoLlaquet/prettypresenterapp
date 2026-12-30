@@ -2,6 +2,24 @@ In this file, the agents must maintain the change history, record the decisions 
 
 # Maintaining Pretty Presenter™
 
+## Version 0.4.0
+
+Keep the trademark on the public name, including the desktop launcher, shortcuts and browser extension. Keep the existing executable names, browser identifiers, data paths and cloud folder names. Recognize older registration descriptions only after checking ownership. General settings start with the player underneath the logo. The live song belongs on the panel.
+
+Artist totals count all listens by that artist that meet the play threshold. Preserve listening durations, historical records and the appearance of the former artist time field when loading a saved layout. Detailed banner fits the same fields as Detailed into 920 × 190 pixels. Preserve automatic spacing for time, year and genre and the independent release years. Player metadata can fill empty year and genre fields.
+
+A selected AI provider suspends MusicBrainz even when no key is available or the daily limit is zero. Remember the MusicBrainz preference for when AI is off. Keep retry times, pending searches, key sources and AI usage local. Count paid attempts before sending them. Mark individual fields answered only on a valid reply. Limit panel messages to the missing biography for the displayed artist. Protect manual edits including an intentionally empty biography. Saving is available only for unsaved changes or after a failed save.
+
+At startup and on exit, use a movable progress window without a close or cancel action. At startup other windows remain available. Disable quitting until the initial synchronization ends. Before quitting, finish listening, stop incoming updates and check for unsent changes and unconfirmed transfers. Wait for the worker and confirm late changes. Retry temporary failures twice, then report any unfinished transfer and preserve the local data. Respect pause and timing preferences.
+
+### Checks for 0.4.0
+
+Reviewed the [Google Drive API changes](https://developers.google.com/workspace/drive/release-notes), [desktop sign-in flow](https://developers.google.com/identity/protocols/oauth2/native-app) and [file permissions](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). The Drive v3 file operations, desktop callback and drive.file permission still apply. Checked the [Proton Drive CLI downloads](https://proton.me/download/drive/cli/index.html), [browser login](https://developer.proton.me/drive-cli/reference/auth-login), [session storage](https://developer.proton.me/drive-cli/guides/environment-variables), [listing format](https://developer.proton.me/drive-cli/reference/filesystem-list), [download](https://developer.proton.me/drive-cli/reference/filesystem-download) and [upload](https://developer.proton.me/drive-cli/reference/filesystem-upload) commands. The published version remains 0.9.0 with FreeBSD, Linux, macOS and Windows downloads. OpenBSD still lacks a native Proton download. No provider setup changes are required from 0.3.0.
+
+The Debian 13 QEMU desktop passed all nine application tests, the browser helper protocol, simulated browser extension, startup and offline guide checks. The panel test rendered all five layouts. Its Detailed and Detailed banner captures illustrate the guide. The cloud tests used simulated services, including a transfer lasting more than five seconds and a late change. The encyclopedia tests used recorded replies, including a busy response with a requested delay across a restart. No live cloud or paid AI accounts were used.
+
+The release builds and installation checks are pending. Run the manual workflow for all targets, verify the release and its downloads, record the results and measured sizes, then advance the public branch by fast-forward.
+
 ## Version 0.3.0
 
 The panel and tray menus open About Pretty Presenter™ and Licenses. The reader includes the project license, product notices, badge and library notices offline. General in Settings sizes its rows to the content and lets the page scroll while keeping the window buttons accessible. Truncated panel labels show their complete text on hover.
@@ -111,7 +129,7 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 | `src/cloudlogin.cpp`, `src/cloudgoogle.cpp` | Sign in to Google in a browser, renew the local session and send file requests to Google Drive. |
 | `src/cloudsync.h`, `src/cloudsync.cpp` | Back up and combine music, track verified transfers, resume after interruptions and consolidate older changes. |
 | `src/musicreplica.h`, `src/musicreplica.cpp` | Track local changes in SQLite, validate incoming music, combine listening records and reconcile encyclopedia corrections. |
-| `docs/banner.png`, `docs/details.png`, `docs/square.png` | Panel test captures using a fictional recording. |
+| `docs/banner.png`, `docs/details.png`, `docs/detailed-banner.png`, `docs/square.png` | Panel test captures using a fictional recording. |
 | `extension/CMakeLists.txt`, `extension/prettypresenterbridge.pro`, `extension/channel.h`, `extension/host.cpp` | Build and register the browser helper and connect to the desktop process. |
 | `extension/addon/manifest.json`, `extension/addon/song.js`, `extension/addon/connection.js`, `extension/test.mjs` | Declare browser permissions, read the current YouTube Music song, relay messages and test the extension. |
 | `tests/players_test.cpp`, `tests/history_test.cpp`, `tests/encyclopedia_test.cpp`, `tests/panel_test.cpp` | Simulate playback changes, exercise a temporary database and history window, simulate provider replies and render the panel. |
@@ -130,7 +148,7 @@ MusicBrainz and AI lookups start disabled. AI requests have a daily limit of ten
 
 Use the build and test commands in the README. Set `PRESENTER_SCREENSHOTS` to an existing folder and run `panel_test` to update the illustrations. With the same variable set, `prettypresenter --smoke-test` captures the five Settings tabs at minimum size, About and Licenses. Run `node extension/test.mjs` after changing the extension. Test browser registration and a round trip through the installed helper. On graphical desktops check player selection, pausing, a song change, the history after a restart and a second launch with the panel hidden. Simulated responses cannot establish access to a provider account or verify a live music service.
 
-Run **Prepare the 0.3.0 downloads** manually on the working branch. Select **all** for a new build or the affected system for an individual check. The **freebsd** option covers both releases. **freebsd-14** and **freebsd-15** each select one. The Mac build runs on Intel. The second Mac checks the same disk image on Apple silicon. If GitHub cancels that job before assigning a machine, retry just the canceled job. If only that check is missing, choose **macos-arm64** and supply the numeric ID from the URL of the run that produced the Intel-tested disk image. The job checks the source revision before reusing that image. Choose a different Apple silicon machine if GitHub reports a shortage.
+Run **Prepare the 0.4.0 downloads** manually on the working branch. Select **all** for a new build or the affected system for an individual check. The **freebsd** option covers both releases. **freebsd-14** and **freebsd-15** each select one. The Mac build runs on Intel. The second Mac checks the same disk image on Apple silicon. If GitHub cancels that job before assigning a machine, retry just the canceled job. If only that check is missing, choose **macos-arm64** and supply the numeric ID from the URL of the run that produced the Intel-tested disk image. The job checks the source revision before reusing that image. Choose a different Apple silicon machine if GitHub reports a shortage.
 
 To reuse successful installation checks, choose **assemble** and enter the earlier IDs from the run URLs, newest first, separated by spaces. The assembler checks the repository, workflow, branch, ancestry, build inputs for each target, artifact names and archive checksums. The source archive also supplies the OpenBSD port. Generate it with `sh packaging/openbsd/source.sh port-source` on a Linux release host.
 

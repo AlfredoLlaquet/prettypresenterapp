@@ -1,14 +1,15 @@
-[Setup]
+﻿[Setup]
 AppId=org.thecrumbs.PrettyPresenter
-AppName=Pretty Presenter
+AppName=Pretty Presenter™
 AppVersion={#AppVersion}
 AppPublisher=Alfredo Llaquet-Alsina
 AppPublisherURL=https://github.com/AlfredoLlaquet/prettypresenterapp
 AppSupportURL=https://github.com/AlfredoLlaquet/prettypresenterapp/issues
 AppUpdatesURL=https://github.com/AlfredoLlaquet/prettypresenterapp/releases
 DefaultDirName={localappdata}\Programs\Pretty Presenter
-DefaultGroupName=Pretty Presenter
+DefaultGroupName=Pretty Presenter™
 DisableProgramGroupPage=yes
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -24,7 +25,7 @@ OutputBaseFilename={#InstallerName}
 Compression=lzma2
 SolidCompression=yes
 VersionInfoVersion={#AppVersion}
-VersionInfoDescription=Pretty Presenter Setup
+VersionInfoDescription=Pretty Presenter™ Setup
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
@@ -32,9 +33,14 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
+[InstallDelete]
+Type: files; Name: "{userprograms}\Pretty Presenter\Pretty Presenter.lnk"
+Type: files; Name: "{userdesktop}\Pretty Presenter.lnk"; Tasks: desktopicon
+Type: dirifempty; Name: "{userprograms}\Pretty Presenter"
+
 [Icons]
-Name: "{group}\Pretty Presenter"; Filename: "{app}\prettypresenter.exe"
-Name: "{userdesktop}\Pretty Presenter"; Filename: "{app}\prettypresenter.exe"; Tasks: desktopicon
+Name: "{group}\Pretty Presenter™"; Filename: "{app}\prettypresenter.exe"
+Name: "{userdesktop}\Pretty Presenter™"; Filename: "{app}\prettypresenter.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\prettypresenter.exe"; Description: "Launch &Pretty Presenter"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\prettypresenter.exe"; Description: "Launch &Pretty Presenter™"; Flags: nowait postinstall skipifsilent

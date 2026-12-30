@@ -31,6 +31,7 @@ Element &element(Design &layout, const QString &name)
 QByteArray oldDetailedLayout()
 {
     Design old = Design::preset(3);
+    element(old, "Artist plays").name = "Artist time";
     element(old, "Country").box = QRectF(3./542, 172./352, 216./542, 22./352);
     element(old, "Formed").box = QRectF(226./542, 172./352, 142./542, 22./352);
     auto retired = element(old, "Formed");
@@ -51,6 +52,7 @@ bool checkUpgrades()
     for (const auto &item : updated.elements) CHECK(item.name != "Rank");
     auto copy = Design::readSaved(old);
     CHECK(!copy.automaticDetails);
+    CHECK(element(copy, "Artist plays").visible);
     CHECK(element(copy, "Country").box.width() == 216./542);
     CHECK(element(updated, "Country").box.width() > element(copy, "Country").box.width());
     CHECK(element(updated, "Formed").box.width() > element(copy, "Formed").box.width());
@@ -179,7 +181,8 @@ int main(int argc, char **argv)
     info.biography = "Formidable Fortitude is the only DJ in Universe 12 who holds a speaker in each hand for the entire set.";
     Stats stats;
     stats.plays = 7;
-    stats.artistMs = 34760000;
+    stats.artistPlays = 247;
+    song.source = "YouTube Music";
     stats.first = QDateTime(QDate(2025,5,12), QTime(13,0));
     stats.previous = stats.first.addDays(7);
     panel.present(song,info,stats);
@@ -198,6 +201,11 @@ int main(int argc, char **argv)
             if (a.visible!=b.visible || a.name!=b.name || a.font.pixelSize()!=b.font.pixelSize()) return 4;
         }
     }
+    if (panel.size() != QSize(920,190)) return 11;
+    auto detailed = Design::preset(3);
+    for (const auto &field : panel.design.elements)
+        if (field.visible != element(detailed, field.name).visible) return 12;
+    panel.setDesign(detailed);
     const auto send = [&](QEvent::Type type, QPointF pos) {
         QMouseEvent event(type,pos,panel.mapToGlobal(pos),type==QEvent::MouseMove?Qt::NoButton:Qt::LeftButton,
                           type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
@@ -217,7 +225,7 @@ int main(int argc, char **argv)
     panel.setEditing(false);
     std::fprintf(stderr, "Checked rendering, playback controls and dragging. Checking upgrades, spacing and tooltips.\n");
     if (!checkUpgrades() || !checkSpacing(panel, song, info) || !checkTooltips(panel, song, info)) return 10;
-    qInfo() << "Rendered four layouts, restored the field settings, checked playback controls and moved the song title.";
+    qInfo() << "Rendered five layouts, restored the field settings, checked playback controls and moved the song title.";
     // Closing just the panel must leave it available for a second launch.
     // A close event must also let an explicit Quit finish, even with history open.
     app.setQuitOnLastWindowClosed(false);

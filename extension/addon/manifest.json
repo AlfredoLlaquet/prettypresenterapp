@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Pretty Presenter for YouTube Music",
-  "description": "Show the current song on your desktop and control its playback from Pretty Presenter.",
-  "version": "0.3.0",
+  "name": "Pretty Presenter™ for YouTube Music",
+  "description": "Show the current song on your desktop and control its playback from Pretty Presenter™.",
+  "version": "0.4.0",
   "permissions": ["nativeMessaging"],
   "content_scripts": [
     {

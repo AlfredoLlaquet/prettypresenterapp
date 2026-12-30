@@ -72,7 +72,7 @@ Licenses::Licenses() : filter(new QLineEdit), topics(new QListWidget), reader(ne
     add("GNU GPL version 3", notice("GPL-3"));
     add("Warranty and trademarks", notice("Product-Notices.txt"));
     add("Qt", QString("Qt %1\n\nCopyright © The Qt Company Ltd and other contributors.\n\n"
-        "Pretty Presenter uses Qt for the interface, network connections and database access. "
+        "Pretty Presenter™ uses Qt for the interface, network connections and database access. "
         "On BSD and Linux it also uses Qt D-Bus for playback. The open source libraries are available under the GNU Lesser General Public License, version 3. "
         "Select GNU LGPL version 3 and GNU GPL version 3 for the complete terms.\n\nhttps://www.qt.io/licensing/open-source").arg(qVersion()));
     add("GNU LGPL version 3", notice("LGPL-3"));
@@ -162,10 +162,10 @@ void AboutPresenter::render()
         "Implemented by <b>ChatGPT</b>.<br>Qt %2</td></tr>"
         "<tr><td align='center'><a href='%3'><img src=':/about/bsd-first-%4.png' alt='BSD first' width='80' height='80'></a></td>"
         "<td valign='middle'>%5</td></tr></table>"
-        "<p><a href='%6'>Pretty Presenter on GitHub</a></p>"
+        "<p><a href='%6'>Pretty Presenter™ on GitHub</a></p>"
         "<p>Free software under the GNU General Public License, version 3.</p>"
         "<p>Copyright © 2026 Alfredo Llaquet-Alsina.</p>"
         "<p>The license grants no right to use the Pretty Presenter™ name or logo to brand derivative products.</p>"
-        "<p>Pretty Presenter comes without warranty. Keep independent backups of your listening history and music encyclopedia.</p>")
+        "<p>Pretty Presenter™ comes without warranty. Keep independent backups of your listening history and music encyclopedia.</p>")
         .arg(qApp->applicationVersion(), qVersion(), badge, color, principle, project));
 }

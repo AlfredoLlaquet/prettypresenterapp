@@ -47,6 +47,8 @@ bool matchesRegistration(const QString &path, QJsonObject expected, bool replace
             return false;
         expected["allowed_origins"] = origins;
     }
+    if (saved.value("description") == "Pretty Presenter browser connection")
+        expected["description"] = saved.value("description");
     return saved == expected;
 }
 
@@ -65,7 +67,7 @@ int registerBrowser(const QStringList &arguments)
 
     QJsonObject manifest{
         {"name", hostName},
-        {"description", "Pretty Presenter browser connection"},
+        {"description", "Pretty Presenter™ browser connection"},
         {"type", "stdio"},
         {"path", QDir::toNativeSeparators(QCoreApplication::applicationFilePath())}};
     if (firefox)
@@ -96,7 +98,7 @@ int registerBrowser(const QStringList &arguments)
     const QFileInfo target(path);
     if (target.isSymLink() || (target.exists() && !matchesRegistration(path, manifest, true))) {
         qCritical().noquote() << "Another browser connection uses" << path
-                              << "Check that file before registering Pretty Presenter.";
+                              << "Check that file before registering Pretty Presenter™.";
         return 1;
     }
 #ifdef Q_OS_WIN

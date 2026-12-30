@@ -28,17 +28,21 @@ release_info=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
 if [[ -z $release_info ]]; then
     notes=$(mktemp)
     cat > "$notes" <<END
-## Pretty Presenter™ 0.3.0
+## Pretty Presenter™ 0.4.0
 
-The YouTube Music extension follows the current song’s playback bar during gapless playback. The Detailed layout keeps the year and genre still while the clock advances. Point to a shortened label for the whole text. When only one release year is available, the app uses it for both the recording and the album. Play counts and listening history are preserved.
+Choose **Detailed banner** to see all the information in Detailed at 920 × 190 pixels. Artist totals now count plays across the artist’s entire history. The player settings stay in place as songs change.
 
-**Upgrading from 0.2.0?** Quit the old app and back up your music. The new version moves your settings and database into one Pretty Presenter folder. [Follow the update instructions](https://github.com/$GH_REPO/blob/$TAG/README.md#update) to register the browser helper again and change the names of any AI key variables you use. Your existing Google Drive and Proton Drive setup can stay in place.
+The app shows synchronization progress when you start or quit. It waits for the drive to confirm uploads before closing. If synchronization fails, the app explains what happened and keeps your saved changes locally.
+
+Choose either MusicBrainz or an AI provider. Busy MusicBrainz searches resume automatically. The encyclopedia identifies the source of your API key, and the panel shows progress or an error when an AI service looks up a missing biography.
+
+**Upgrading?** [Read the update instructions](https://github.com/$GH_REPO/blob/$TAG/README.md#update) and reload the YouTube Music extension for player-supplied years. Keep your existing Google Drive and Proton Drive connections.
 
 ## Downloads
 
 Choose a system in the [installation table](https://github.com/$GH_REPO/blob/$TAG/README.md#install). The two FreeBSD packages cover 14.x and 15.x. OpenBSD uses a native package, Linux uses Flatpak, and the Mac disk image works on Intel and Apple silicon. The Windows installer sets up the app for your account.
 
-[Verify the download](https://github.com/$GH_REPO/blob/$TAG/README.md#verify-a-download) with the checksum list and signed build record below. The [source archive](https://github.com/$GH_REPO/releases/download/$TAG/prettypresenter-0.3.0.tar.xz) includes the browser extension and packaging tools.
+[Verify the download](https://github.com/$GH_REPO/blob/$TAG/README.md#verify-a-download) with the checksum list and signed build record below. The [source archive](https://github.com/$GH_REPO/releases/download/$TAG/prettypresenter-0.4.0.tar.xz) includes the browser extension and packaging tools.
 END
     gh release create "$TAG" --draft --target "$commit" --title "Pretty Presenter™ ${TAG#v}" --notes-file "$notes"
     release_info=$(gh release view "$TAG" --json databaseId,isDraft,targetCommitish |

@@ -14,6 +14,8 @@ test -s "$prefix/share/metainfo/$id.metainfo.xml"
 test -s "$prefix/share/icons/hicolor/512x512/apps/$id.png"
 grep -Fx "Icon=$id" "$prefix/share/applications/$id.desktop"
 cmp README.md "$prefix/share/doc/prettypresenter/README.md"
+grep -Fx "Name=Pretty Presenter™" "$prefix/share/applications/$id.desktop"
+cmp docs/detailed-banner.png "$prefix/share/doc/prettypresenter/docs/detailed-banner.png"
 cmp docs/banner.png "$prefix/share/doc/prettypresenter/docs/banner.png"
 timeout 40 flatpak run --env=QT_QPA_PLATFORM=xcb "$id" --smoke-test
 setup="$prefix/share/prettypresenter/browser.py"

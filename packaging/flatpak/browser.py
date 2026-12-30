@@ -11,7 +11,7 @@ import tempfile
 
 HOST = "prettypresenterbridge"
 PREVIOUS_HOST = "org.prettyapps.presenter"
-DESCRIPTION = "Pretty Presenter browser connection"
+DESCRIPTION = "Pretty Presenter™ browser connection"
 SOURCE = Path(__file__).resolve().parent / "extension" / "addon"
 ROOT = Path.home() / ".local/share/prettypresenter"
 ADDON = ROOT / "extension/addon"
@@ -44,6 +44,8 @@ def owned(path, expected=None):
         manifest = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
+    if isinstance(manifest, dict) and manifest.get("description") == "Pretty Presenter browser connection":
+        manifest["description"] = DESCRIPTION
     if expected is not None:
         return manifest == expected
     return (isinstance(manifest, dict) and manifest.get("name") == path.stem
@@ -64,7 +66,7 @@ def remove():
     for folder in (ADDON, ADDON.parent, ROOT):
         if folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
-    print("Remove Pretty Presenter for YouTube Music from each browser that uses it.")
+    print("Remove Pretty Presenter™ for YouTube Music from each browser that uses it.")
 
 
 def main():
@@ -83,7 +85,7 @@ def main():
         parser.error("Run this script with the argument 'addon' first.")
     destination = DIRECTORIES[args.action] / (HOST + ".json")
     if destination.is_symlink() or (destination.exists() and not owned(destination)):
-        parser.error(f"Another browser connection uses {destination}. Check that file before registering Pretty Presenter.")
+        parser.error(f"Another browser connection uses {destination}. Check that file before registering Pretty Presenter™.")
     flatpak = shutil.which("flatpak")
     if not flatpak:
         parser.error("Run this script from a terminal on the Linux desktop where you installed Flatpak.")

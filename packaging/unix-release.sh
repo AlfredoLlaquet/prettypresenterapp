@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 root=$PWD
-version=0.3.0
+version=0.4.0
 export PATH="/usr/local/bin:/usr/local/sbin:/usr/X11R6/bin:$PATH"
 
 case "$*" in
@@ -137,12 +137,13 @@ cd "$HOME"
 share=/usr/local/share
 guide="$share/doc/prettypresenter"
 cmp "$guide/README.md" "$root/README.md"
-for file in assets/bsd-first.svg assets/presenter.png docs/banner.png docs/details.png docs/square.png LICENSE; do
+for file in assets/bsd-first.svg assets/presenter.png docs/banner.png docs/detailed-banner.png docs/details.png docs/square.png LICENSE; do
     cmp "$guide/$file" "$root/$file"
 done
 for file in manifest.json song.js connection.js; do
     cmp "$share/prettypresenter/extension/addon/$file" "$root/extension/addon/$file"
 done
+grep -Fx 'Name=Pretty Presenter™' "$share/applications/prettypresenter.desktop"
 grep -Fx 'Exec=prettypresenter' "$share/applications/prettypresenter.desktop"
 cmp "$share/icons/hicolor/512x512/apps/prettypresenter.png" "$root/assets/presenter.png"
 dbus-run-session -- /usr/local/bin/prettypresenter --smoke-test

@@ -10,8 +10,8 @@ $installed = Join-Path $env:LOCALAPPDATA 'Programs\Pretty Presenter'
 $program = Join-Path $installed 'prettypresenter.exe'
 $helper = Join-Path $installed 'prettypresenterbridge.exe'
 $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\org.thecrumbs.PrettyPresenter_is1'
-$startLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'Pretty Presenter\Pretty Presenter.lnk'
-$desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Pretty Presenter.lnk'
+$startLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'Pretty Presenter™\Pretty Presenter™.lnk'
+$desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Pretty Presenter™.lnk'
 foreach ($path in $installed, $registration, $startLink, $desktopLink) {
     if (Test-Path -LiteralPath $path) { throw "The test needs a fresh Windows account. Found $path." }
 }
@@ -38,18 +38,18 @@ $env:QT_QPA_PLATFORM = 'windows'
 $env:QT_FORCE_STDERR_LOGGING = '1'
 $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 Invoke-InstalledProgram $setupPath ($silent + @('/TASKS=desktopicon'))
-if ((Get-ItemProperty $registration).DisplayVersion -ne '0.3.0') { throw 'The installed version is incorrect.' }
+if ((Get-ItemProperty $registration).DisplayVersion -ne '0.4.0') { throw 'The installed version is incorrect.' }
 $details = (Get-Item -LiteralPath $program).VersionInfo
-if ($details.ProductName -ne 'Pretty Presenter™' -or $details.ProductVersion -ne '0.3.0') {
+if ($details.ProductName -ne 'Pretty Presenter™' -or $details.ProductVersion -ne '0.4.0') {
     throw 'The Windows program has the wrong product name or version.'
 }
 $shell = New-Object -ComObject WScript.Shell
 foreach ($link in $startLink, $desktopLink) {
     if (-not (Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $program) {
-        throw "The shortcut does not launch Pretty Presenter from $link."
+        throw "The shortcut does not launch Pretty Presenter™ from $link."
     }
 }
-foreach ($component in 'README.md', 'LICENSE', 'assets\presenter.png', 'docs\banner.png', 'docs\details.png', 'docs\square.png', 'extension\addon\manifest.json') {
+foreach ($component in 'README.md', 'LICENSE', 'assets\presenter.png', 'docs\banner.png', 'docs\details.png', 'docs\detailed-banner.png', 'docs\square.png', 'extension\addon\manifest.json') {
     if ((Get-FileHash "$installed\$component").Hash -ne (Get-FileHash ".\$component").Hash) {
         throw "The installed copy differs from the original $component."
     }
@@ -91,4 +91,4 @@ Invoke-InstalledProgram $uninstaller $silent
 foreach ($path in $program, $helper, $registration, $startLink, $desktopLink) {
     if (Test-Path -LiteralPath $path) { throw "Uninstall left $path." }
 }
-Write-Output 'Installed Pretty Presenter, checked both shortcuts, opened the program, tested the browser helper and uninstalled the application.'
+Write-Output 'Installed Pretty Presenter™, checked both shortcuts, opened the program, tested the browser helper and uninstalled the application.'

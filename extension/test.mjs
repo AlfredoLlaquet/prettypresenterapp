@@ -8,7 +8,7 @@ function read(name) {
 }
 
 const manifest = JSON.parse(read("./addon/manifest.json"));
-assert.equal(manifest.version, "0.3.0");
+assert.equal(manifest.version, "0.4.0");
 assert.deepEqual(manifest.permissions, ["nativeMessaging"]);
 assert.deepEqual(manifest.content_scripts[0].matches, ["https://music.youtube.com/*"]);
 assert(read("./host.cpp").includes(manifest.browser_specific_settings.gecko.id));
@@ -64,7 +64,7 @@ const context = {
 };
 runInNewContext(read("./addon/song.js"), context);
 assert.deepEqual(JSON.parse(JSON.stringify(tab.sent[0])), {
-    title: "Singing in June", artist: "The Trio", album: "An Album",
+    title: "Singing in June", artist: "The Trio", album: "An Album", year: "1988",
     durationMs: 179000, positionMs: 32000, playing: true, id: "example",
     artUrl: "https://example.test/a.jpg"
 });

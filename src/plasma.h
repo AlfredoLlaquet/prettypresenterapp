@@ -45,7 +45,7 @@ inline void applyPlasmaPanelOptions(QWidget *panel)
             : QStringLiteral("w.pid === %1").arg(QCoreApplication::applicationPid());
         const QByteArray script = QStringLiteral(R"JS(
             for (const w of workspace.windowList()) {
-                if (%1 && w.caption === "Pretty Presenter") {
+                if (%1 && w.caption === "Pretty Presenter™") {
                     w.skipTaskbar = true;
                     w.keepAbove = %2;
                 }

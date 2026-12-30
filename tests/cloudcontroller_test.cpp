@@ -7,6 +7,8 @@
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QLabel>
+#include <QKeyEvent>
+#include <QProgressBar>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -30,15 +32,32 @@
 } while (false)
 
 namespace {
-bool waitFor(const std::function<bool()> &ready)
+bool waitFor(const std::function<bool()> &ready, int timeout = 5000)
 {
     QElapsedTimer clock;
     clock.start();
-    while (!ready() && clock.elapsed() < 5000) {
+    while (!ready() && clock.elapsed() < timeout) {
         QApplication::processEvents();
         QThread::msleep(5);
     }
     return ready();
+}
+
+QWidget *progressWindow()
+{
+    for (auto *window : QApplication::topLevelWidgets())
+        if (window->objectName() == "cloudProgress" && window->isVisible()) return window;
+    return nullptr;
+}
+
+bool shutDown(CloudController &controller)
+{
+    bool finished = false;
+    auto connection = QObject::connect(&controller, &CloudController::readyToQuit, [&] { finished = true; });
+    controller.shutdown();
+    bool success = waitFor([&] { return finished; }, 18000);
+    QObject::disconnect(connection);
+    return success && !progressWindow();
 }
 
 template<typename Button = QPushButton>
@@ -172,7 +191,7 @@ int main(int argc, char **argv)
         CHECK(waitFor([&] { return sync->isEnabled(); }));
         CHECK(drive.automatic == 3);
         startup->setChecked(false);
-        controller.shutdown();
+        CHECK(shutDown(controller));
         CHECK(drive.automatic == 4 && !drive.invalid);
     }
     {
@@ -183,7 +202,7 @@ int main(int argc, char **argv)
         CHECK(drive.automatic == 4 && page->findChild<QSpinBox *>()->value() == 12);
         button<QCheckBox>(page.get(), "Synchronize at startup")->setChecked(true);
         button<QCheckBox>(page.get(), "Synchronize when quitting")->setChecked(false);
-        controller.shutdown();
+        CHECK(shutDown(controller));
         CHECK(drive.automatic == 4);
     }
     {
@@ -258,7 +277,7 @@ int main(int argc, char **argv)
         CHECK(waitFor([&] { return sync->isEnabled(); }));
         CHECK(page->findChild<QLabel *>("cloudStatus")->text().contains("Retry in"));
         CHECK(!PresenterSettings().value("cloud/lastSuccess").toDateTime().isValid());
-        controller.shutdown();
+        CHECK(shutDown(controller));
     }
     {
         drive.expected = Choice::Ask;
@@ -269,7 +288,81 @@ int main(int argc, char **argv)
         CHECK(waitFor([&] { return button(page.get(), "Synchronize Now")->isEnabled(); }));
         CHECK(PresenterSettings().value("cloud/lastSuccess").toDateTime().isValid());
         CHECK(drive.automatic == 6 && !drive.invalid);
+        CHECK(shutDown(controller));
+    }
+    {
+        // A slow transfer has to outlive the former five-second quit deadline.
+        PresenterSettings().setValue("cloud/atQuit", true);
+        std::atomic<int> calls{0};
+        std::atomic_bool canceled{false};
+        auto slowDrive = [&](const Request &request) {
+            const int pass = ++calls;
+            request.activity("Checking download 1 of 2…");
+            request.progress(1, 2);
+            QThread::msleep(pass == 2 ? 5300 : 350);
+            if (request.canceled()) canceled = true;
+            Result result;
+            result.account = request.account;
+            result.status = Result::Success;
+            result.pending = pass == 2 ? 1 : 0;
+            return result;
+        };
+        CloudController controller(path, nullptr, slowDrive, count);
+        std::unique_ptr<QWidget> page(controller.settingsWidget());
+        controller.start();
+        auto *window = progressWindow();
+        CHECK(window && controller.quitBlocked() && !window->isModal());
+        page->show();
+        CHECK(!button(page.get(), "Cancel")->isEnabled());
+        CHECK(!window->close() && window->isVisible());
+        QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QApplication::sendEvent(window, &escape);
+        CHECK(window->isVisible() && page->isVisible());
         controller.shutdown();
+        CHECK(controller.quitBlocked());
+        CHECK(waitFor([&] {
+            auto *view = progressWindow();
+            return view && view->findChild<QProgressBar *>()->value() == 1;
+        }));
+        CHECK(waitFor([&] { return !controller.quitBlocked(); }));
+        CHECK(!progressWindow() && calls == 1);
+        bool protectedExit = false;
+        QTimer::singleShot(500, &controller, [&] {
+            auto *view = progressWindow();
+            protectedExit = view && !view->close() && view->isVisible();
+        });
+        CHECK(shutDown(controller));
+        CHECK(protectedExit && calls == 3 && !canceled);
+    }
+    {
+        PresenterSettings().setValue("cloud/atStartup", false);
+        auto none = [](const QString &, const Cloud::Account &) -> qint64 { return 0; };
+        CloudController controller(path, nullptr, run, none);
+        controller.start();
+        CHECK(shutDown(controller));
+        CHECK(drive.automatic == 6);
+    }
+    {
+        // Finish a running manual transfer, count the new listen, recover
+        // from one lost connection and wait for confirmation on the retry.
+        std::atomic<int> passes{0};
+        std::atomic_bool canceled{false};
+        auto reconnect = [&](const Request &request) {
+            const int pass = ++passes;
+            QThread::msleep(100);
+            if (request.canceled()) canceled = true;
+            Result result;
+            result.account = request.account;
+            result.status = pass == 2 ? Result::Failure : Result::Success;
+            result.pending = pass == 2 ? 1 : 0;
+            return result;
+        };
+        CloudController controller(path, nullptr, reconnect, count);
+        std::unique_ptr<QWidget> page(controller.settingsWidget());
+        controller.start();
+        button(page.get(), "Synchronize Now")->click();
+        CHECK(shutDown(controller));
+        CHECK(passes == 3 && !canceled);
     }
     // Review a saved conflict even after disconnecting. Exercise the dialog
     // against two independently edited, temporary SQLite databases.
@@ -315,7 +408,7 @@ int main(int argc, char **argv)
         QSqlQuery check(local);
         CHECK(check.exec("SELECT edits FROM catalog_entries") && check.next());
         CHECK(check.value(0).toByteArray().contains("Spain"));
-        controller.shutdown();
+        CHECK(shutDown(controller));
     }
     std::puts("Cloud connections, database choices, conflict review, scheduling, retries and cancellation passed.");
     return 0;

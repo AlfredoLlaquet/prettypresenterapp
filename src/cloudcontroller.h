@@ -19,9 +19,12 @@ public:
     ~CloudController() override;
     QWidget *settingsWidget();
     void start();
+    bool quitBlocked() const;
     void shutdown();
 
 signals:
+    void quitBlockedChanged(bool blocked);
+    void readyToQuit();
     void musicChanged(bool replaced);
     void message(const QString &description);
     void prepareReplacement(bool *ready);

@@ -109,7 +109,7 @@ bool Provider::proton(QStringList arguments, QJsonDocument &result, bool login)
             }
             if (cancelled()) return fail("The transfer was canceled.");
             if (output.size() > 64 * 1024 * 1024)
-                return fail("The Proton Drive response was too large. Use a separate folder for Pretty Presenter.");
+                return fail("The Proton Drive response was too large. Use a separate folder for Pretty Presenter™.");
             return fail("Proton Drive timed out. Check your connection and try again.");
         }
         if (finished) break;

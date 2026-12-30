@@ -24,7 +24,7 @@ struct Design {
     int opacity = 98;
     int margin = 14;
     bool adapt = true;
-    bool automaticDetails = false;
+    bool automaticDetails = false, detailedBanner = false;
     QVector<Element> elements;
 
     static QStringList presets();

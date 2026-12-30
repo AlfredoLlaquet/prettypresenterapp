@@ -26,7 +26,7 @@
 namespace {
 const QStringList fields = {"Cover", "Status", "Song", "Artist", "Album", "Genre", "Year",
     "Country", "Progress", "Time", "Controls", "Plays", "Previous play", "Biography",
-    "First play", "Artist time", "Player", "Album year", "Formed", "Related artists"};
+    "First play", "Artist plays", "Player", "Album year", "Formed", "Related artists"};
 
 QString clockText(qint64 milliseconds)
 {
@@ -135,7 +135,7 @@ void drawControls(QPainter &p, const QRect &box, bool playing, QColor color)
 
 QStringList Design::presets()
 {
-    return {"Short banner", "Wide banner", "Square", "Detailed"};
+    return {"Short banner", "Wide banner", "Square", "Detailed", "Detailed banner"};
 }
 
 namespace {
@@ -166,6 +166,28 @@ Design originalLayout(int index)
         set("Song", 5, 0, 382, 24, 18, true);
         set("Artist", 5, 24, 390, 21, 14);
         set("Progress", 5, 48, 400, 8);
+    } else if (index == 4) {
+        d.size = QSize(920, 190);
+        d.margin = 10;
+        d.automaticDetails = d.detailedBanner = true;
+        set("Cover", 0, 0, 144, 144);
+        set("Status", 156, 0, 312, 16, 11, true);
+        set("Song", 156, 16, 312, 28, 21, true);
+        set("Artist", 156, 44, 312, 22, 16);
+        set("Album", 156, 66, 312, 20, 13);
+        set("Progress", 156, 92, 312, 8);
+        set("Controls", 156, 106, 88, 34);
+        set("Time", 250, 110, 93, 26, 12);
+        set("Year", 349, 110, 36, 26, 12);
+        set("Genre", 391, 110, 77, 26, 12);
+        set("Country", 480, 0, 205, 22, 14, true);
+        set("Formed", 692, 0, 172, 22, 13);
+        set("Biography", 480, 26, 420, 118, 13);
+        set("Player", 0, 148, 144, 22, 12);
+        set("Plays", 156, 148, 90, 22, 13);
+        set("Artist plays", 252, 148, 216, 22, 13);
+        set("First play", 480, 148, 208, 22, 12);
+        set("Previous play", 692, 148, 208, 22, 12);
     } else if (index == 2) {
         d.size = QSize(364, 364);
         set("Cover", 66, 0, 204, 204);
@@ -195,7 +217,7 @@ Design originalLayout(int index)
             set("Biography", 3, 201, 536, 95, 14);
             set("Previous play", 3, 301, 269, 22, 13);
             set("First play", 273, 301, 266, 22, 13);
-            set("Artist time", 3, 325, 293, 22, 13);
+            set("Artist plays", 3, 325, 293, 22, 13);
             set("Player", 304, 325, 235, 22, 12);
         }
     }
@@ -219,6 +241,7 @@ QJsonObject description(const Design &layout)
 QJsonObject legacyDescription(int index, bool reopened)
 {
     Design old = originalLayout(index);
+    old.elements[fields.indexOf("Artist plays")].name = "Artist time";
     Element retired;
     retired.name = "Rank";
     retired.font.setPixelSize(13);
@@ -257,6 +280,7 @@ QByteArray Design::serializeSaved() const
 {
     auto obj = description(*this);
     obj["automaticDetails"] = automaticDetails;
+    if (detailedBanner) obj["detailedBanner"] = true;
     return QJsonDocument(obj).toJson(QJsonDocument::Compact);
 }
 
@@ -291,6 +315,7 @@ Design Design::readSaved(const QByteArray &data)
     const auto obj = QJsonDocument::fromJson(data).object();
     Design d = originalLayout(1);
     if (!obj.contains("fields")) return d;
+    d.detailedBanner = obj.value("detailedBanner").toBool();
     d.automaticDetails = obj.value("automaticDetails").toBool();
     d.size = QSize(qBound(180, obj["width"].toInt(570), 8192), qBound(55, obj["height"].toInt(182), 8192));
     d.margin = qBound(0, obj["margin"].toInt(14), 24);
@@ -302,7 +327,8 @@ Design Design::readSaved(const QByteArray &data)
     }
     for (const auto value : obj["fields"].toArray()) {
         auto o = value.toObject();
-        int i = fields.indexOf(o["name"].toString());
+        const auto name = o["name"].toString();
+        int i = fields.indexOf(name == "Artist time" ? "Artist plays" : name);
         if (i < 0) continue;
         auto &e = d.elements[i];
         e.box = QRectF(o["x"].toDouble(),o["y"].toDouble(),o["w"].toDouble(),o["h"].toDouble());
@@ -319,7 +345,7 @@ Design Design::readSaved(const QByteArray &data)
 Panel::Panel() : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint),
                  mascot(":/presenter.png")
 {
-    setWindowTitle("Pretty Presenter");
+    setWindowTitle("Pretty Presenter™");
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
     setAttribute(Qt::WA_AlwaysShowToolTips);
@@ -377,7 +403,7 @@ void Panel::present(const Track &song, const Info &details, const Stats &listeni
     info = details;
     stats = listening;
     dismissChangedHint();
-    setAccessibleName(song.valid() ? QString("%1 by %2").arg(song.title,song.artist) : "Pretty Presenter");
+    setAccessibleName(song.valid() ? QString("%1 by %2").arg(song.title,song.artist) : "Pretty Presenter™");
     update();
 }
 
@@ -403,7 +429,7 @@ void Panel::setCover(const QImage &image)
 QString Panel::caption(const QString &name) const
 {
     if (name == "Status") return pinned ? "SAVED VIEW" : (track.playing ? "NOW PLAYING" : track.valid() ? "PAUSED" : "READY");
-    if (name == "Song") return track.valid() ? track.title : "Pretty Presenter";
+    if (name == "Song") return track.valid() ? track.title : "Pretty Presenter™";
     if (name == "Artist") return track.valid() ? track.artist : "Waiting for music";
     if (name == "Album") return track.valid() ? track.album : "Right-click anywhere for settings and history.";
     if (!track.valid()) return {};
@@ -416,12 +442,12 @@ QString Panel::caption(const QString &name) const
     if (name == "Album year" && !info.displayAlbumYear().isEmpty()) return "Album released in " + info.displayAlbumYear();
     if (name == "Formed" && !info.formed.isEmpty()) return "Formed in " + info.formed;
     if (name == "Related artists") return info.related;
-    if (name == "Biography") return info.biography.isEmpty() ? "Open Settings to look up music or enter your own notes." : info.biography;
+    if (name == "Biography") return info.biography.isEmpty() ? info.biographyStatus : info.biography;
     if (name == "Plays") return stats.plays == 1 ? "1 play" : QString::number(stats.plays) + " plays";
     if (name == "Previous play") return stats.previous.isValid() ? "Last played " + dateText(stats.previous) : "No earlier play";
     if (name == "First play" && stats.first.isValid()) return "First played " + dateText(stats.first);
-    if (name == "Artist time" && !track.artist.isEmpty())
-        return QString("Artist total   %1 h %2 min").arg(stats.artistMs/3600000).arg(stats.artistMs/60000%60);
+    if (name == "Artist plays" && !track.artist.isEmpty())
+        return QString("Artist total   %1").arg(stats.artistPlays == 1 ? "1 play" : QString::number(stats.artistPlays) + " plays");
     return {};
 }
 
@@ -503,7 +529,8 @@ QRect Panel::detailsBox(const Element &e, bool showEmpty) const
     const auto buttons = fieldBox(controls);
     int x = controls.visible && (showEmpty || (track.valid() && !pinned))
             ? buttons.right() + 1 + fieldGap : buttons.left();
-    const int end = workspace().right() - 1;
+    const int end = design.detailedBanner ? workspace().x() + qRound(workspace().width()*468./900)
+                                          : workspace().right() - 1;
     for (const auto *name : {"Time", "Year", "Genre"}) {
         const auto &part = field(name);
         const auto text = caption(name);
@@ -532,6 +559,7 @@ QRect Panel::fieldBox(const Element &e, bool showEmpty) const
     auto r = proportionalBox(e);
     if (!design.automaticDetails || !e.visible) return r;
     if (inTimeRow(e.name)) return detailsBox(e, editing || showEmpty);
+    if (design.detailedBanner) return r;
     // Keep the artwork and playback buttons at their usual width so the
     // genre receives the extra space, even when widening a smaller panel.
     // Only shrink the left column once the time and year need that space.

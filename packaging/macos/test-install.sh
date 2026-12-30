@@ -46,7 +46,7 @@ for program in "$installed" "$helper"; do
         esac
     done
 done
-for file in README.md LICENSE assets/presenter.png docs/banner.png docs/details.png docs/square.png extension/addon/manifest.json; do
+for file in README.md LICENSE assets/presenter.png docs/banner.png docs/detailed-banner.png docs/details.png docs/square.png extension/addon/manifest.json; do
     cmp "$source_dir/$file" "$contents/Resources/$file"
 done
 unset DYLD_FRAMEWORK_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_FRAMEWORK_PATH DYLD_FALLBACK_LIBRARY_PATH

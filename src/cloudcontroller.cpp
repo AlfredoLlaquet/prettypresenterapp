@@ -4,6 +4,8 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QCloseEvent>
+#include <QProgressBar>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -63,6 +65,52 @@ bool supported(const QString &provider)
 #endif
 }
 
+// Keep the normal movable window frame. A QWidget has no dialog-level
+// Escape shortcut, and the window manager cannot close a running transfer.
+class SyncWindow final : public QWidget {
+public:
+    explicit SyncWindow(bool closing, const QString &provider)
+        : QWidget(nullptr, Qt::Window | Qt::CustomizeWindowHint | Qt::WindowTitleHint)
+    {
+        setObjectName("cloudProgress");
+        setWindowTitle("Pretty Presenter™");
+        auto *layout = new QVBoxLayout(this);
+        layout->setContentsMargins(18, 16, 18, 16);
+        auto *title = description("Synchronizing with " + provider);
+        auto font = title->font();
+        font.setBold(true);
+        title->setFont(font);
+        layout->addWidget(title);
+        layout->addWidget(stage);
+        layout->addWidget(bar);
+        layout->addWidget(elapsed);
+        layout->addWidget(description(closing ? "Pretty Presenter™ will quit when synchronization finishes." :
+            "You can use Pretty Presenter™ now. You can quit when synchronization finishes."));
+        setMinimumWidth(420);
+        clock.start();
+        showStage("Checking for changes…");
+    }
+
+    void showStage(const QString &text) {
+        stage->setText(text);
+        bar->setRange(0, 0);
+        tick();
+    }
+
+    void tick() {
+        elapsed->setText(QString("Elapsed time: %1 seconds").arg(clock.elapsed() / 1000));
+    }
+
+    QProgressBar *bar = new QProgressBar;
+
+protected:
+    void closeEvent(QCloseEvent *event) override { event->ignore(); }
+
+private:
+    QLabel *stage = description(), *elapsed = description();
+    QElapsedTimer clock;
+};
+
 struct TransferState {
     std::atomic_bool canceled{false};
     bool prepared = false;
@@ -95,6 +143,7 @@ public:
         schedule.setObjectName("cloudSchedule");
         connect(&schedule, &QTimer::timeout, this, [this] { synchronize(); });
         connect(&refresh, &QTimer::timeout, this, [this] {
+            if (progress) progress->tick();
             if (!panel || !panel->isVisible()) return;
             updateStatus();
             if (!current && linked && !counting && (!countTime.isValid() || countTime.elapsed() >= 5000))
@@ -112,8 +161,17 @@ public:
         if (started || closing) return;
         started = true;
         refresh.start(1000);
+        const auto unfinished = settings.value("unfinished").toString();
+        if (!unfinished.isEmpty()) {
+            record(unfinished);
+            emit owner->message(unfinished);
+            settings.remove("unfinished");
+        }
         loadConflicts();
-        if (linked && atStartup && !paused) synchronize();
+        if (linked && atStartup && !paused) {
+            showProgress();
+            synchronize();
+        }
         else {
             if (linked) checkPending();
             planNext();
@@ -121,30 +179,26 @@ public:
         }
     }
 
+    bool quitBlocked() const { return closing || progress != nullptr; }
+
     void shutdown()
     {
-        if (closing) return;
+        if (quitBlocked()) return;
         closing = true;
-        refresh.stop();
+        attempts = 0;
         schedule.stop();
-        // Drain only our own callbacks. Processing arbitrary events during shutdown
-        // could start another listen or let someone change the selected account.
-        QElapsedTimer clock;
-        clock.start();
-        const auto drain = [this, &clock] {
-            while (current && clock.elapsed() < 5000) {
-                worker->wait(25);
-                QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
-            }
-        };
-        if (started && linked && !paused && atQuit) {
-            drain();
-            // The final listen may have been saved after a running transfer started.
-            if (!current && linked && clock.elapsed() < 5000) synchronize();
-            drain();
+        emit owner->quitBlockedChanged(true);
+        if (!started || !linked || paused || !atQuit) {
+            if (current) cancelTransfer();
+            else finishProgress();
+            return;
         }
-        stopWorkers();
-        QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
+        // Let an existing transfer finish. It might already include the final
+        // listen, or the listen might have arrived after its upload began.
+        if (current) {
+            checkAfterTransfer = true;
+            showProgress();
+        } else checkFinalChanges();
     }
 
     QWidget *widget()
@@ -221,7 +275,7 @@ public:
                 settings.setValue(key, value);
                 saveSettings();
                 if (key == "paused") {
-                    if (linked && !paused && !current) synchronize();
+                    if (linked && !paused && !current && !quitBlocked()) synchronize();
                     else planNext();
                 }
             });
@@ -271,6 +325,7 @@ public:
         });
         connect(now, &QPushButton::clicked, this, [this] { synchronize(); });
         connect(cancel, &QPushButton::clicked, this, [this] {
+            if (quitBlocked()) return;
             if (current) {
                 cancelTransfer();
                 record("Canceling the transfer…");
@@ -285,6 +340,39 @@ public:
     }
 
 private:
+    void showProgress()
+    {
+        progress = std::make_unique<SyncWindow>(closing, account.provider);
+        if (current) progress->showStage(activity);
+        progress->show();
+        emit owner->quitBlockedChanged(true);
+        updateControls();
+    }
+
+    void finishProgress()
+    {
+        progress.reset();
+        if (closing) {
+            refresh.stop();
+            emit owner->readyToQuit();
+        } else {
+            emit owner->quitBlockedChanged(false);
+            updateControls();
+        }
+    }
+
+    void checkFinalChanges()
+    {
+        counter.start([this, target = account] {
+            const auto count = countPending(databasePath, target);
+            QMetaObject::invokeMethod(this, [this, count] {
+                if (!count) { finishProgress(); return; }
+                if (!progress) showProgress();
+                synchronize();
+            }, Qt::QueuedConnection);
+        });
+    }
+
     void buildConfirmation(QVBoxLayout *layout)
     {
         prompt = new QGroupBox;
@@ -328,7 +416,7 @@ private:
             accountName(proposal.account), create ? "This folder does not exist." :
             "Both databases contain music data. Which records should the app keep?"));
         if (create) {
-            warning->setText("Pretty Presenter will create the folder and upload a copy of your music data.");
+            warning->setText("Pretty Presenter™ will create the folder and upload a copy of your music data.");
             confirm->setText("Create folder");
         } else if (useComputer->isChecked()) {
             warning->setText("The app will save a backup and replace the cloud database. "
@@ -349,7 +437,7 @@ private:
     {
         settings.sync();
         if (settings.status() != QSettings::NoError) {
-            const QString error = "Pretty Presenter could not save the cloud settings for the next launch. "
+            const QString error = "Pretty Presenter™ could not save the cloud settings for the next launch. "
                                   "Check your permission to save settings on this computer.";
             record(error);
             emit owner->message(error);
@@ -392,6 +480,7 @@ private:
     {
         if (text.isEmpty()) return;
         activity = text;
+        if (progress) progress->showStage(text);
         messages.append(QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss  ") + text);
         if (messages.size() > 500) messages.removeFirst();
         if (!panel) return;
@@ -430,19 +519,19 @@ private:
     {
         if (!panel) return;
         const bool service = supported(provider->currentText());
-        const bool editable = !linked && !current && !waiting && !closing;
+        const bool editable = !linked && !current && !waiting && !quitBlocked();
         provider->setEnabled(editable);
         folder->setEnabled(editable && service);
         link->setVisible(!linked);
         link->setEnabled(editable && service && !folder->text().trimmed().isEmpty());
         unlink->setVisible(linked);
-        unlink->setEnabled(!current && !closing);
-        now->setEnabled(linked && !current && !closing);
-        cancel->setVisible(current || waiting);
-        cancel->setEnabled(!closing && (!current || !current->canceled));
+        unlink->setEnabled(!current && !quitBlocked());
+        now->setEnabled(linked && !current && !quitBlocked());
+        cancel->setVisible((current || waiting) && !quitBlocked());
+        cancel->setEnabled(!quitBlocked() && (!current || !current->canceled));
         prompt->setVisible(waiting);
         review->setVisible(!conflicts.isEmpty());
-        review->setEnabled(!current && !waiting && !closing);
+        review->setEnabled(!current && !waiting && !quitBlocked());
         review->setText(QString("Review conflicting edits (%1)…").arg(conflicts.size()));
         hint->setVisible(!waiting && !current && !linked && service);
         hint->setText(provider->currentText() == "Google Drive" ?
@@ -515,6 +604,13 @@ private:
                 if (job == current && !job->canceled) record(text);
             }, Qt::QueuedConnection);
         };
+        request.progress = [this, job = current](int completed, int total) {
+            QMetaObject::invokeMethod(this, [this, job, completed, total] {
+                if (job != current || !progress) return;
+                progress->bar->setRange(0, total);
+                progress->bar->setValue(completed);
+            }, Qt::QueuedConnection);
+        };
         // Finish a listen on the application thread before the worker replaces
         // its row. Cancellation must also release a worker waiting for this step.
         request.beforeReplace = [this, job = current] {
@@ -550,6 +646,7 @@ private:
         worker->wait();
         worker.reset();
         const auto job = std::exchange(current, {});
+        if (closing && !progress) { finishProgress(); return; }
         if (result.changed || result.replaced || job->prepared) {
             emit owner->musicChanged(result.replaced);
             loadConflicts();
@@ -587,9 +684,36 @@ private:
                 retry = linked;
                 if (!linked) text += " Choose Connect to try again.";
             }
+            if (progress && retry && attempts++ < 2) {
+                record(text + " Trying again shortly…");
+                QTimer::singleShot(attempts * 1500, this, [this] { synchronize(); });
+                return;
+            }
             if (!closing) emit owner->message(text);
         }
         record(text);
+        if (progress) {
+            if (closing && result.status == Result::Success && checkAfterTransfer) {
+                checkAfterTransfer = false;
+                checkFinalChanges();
+                return;
+            }
+            if (closing && result.status == Result::Success && result.pending > 0 && finalPasses++ < 2) {
+                synchronize();
+                return;
+            }
+            if (closing && (result.status != Result::Success || result.pending > 0)) {
+                const auto warning = "Synchronization did not finish. Saved changes remain on this computer. " + text;
+                settings.setValue("unfinished", warning);
+                saveSettings();
+                progress->showStage(warning);
+                progress->bar->hide();
+                QTimer::singleShot(5000, this, [this] { finishProgress(); });
+                return;
+            }
+            finishProgress();
+            if (closing) return;
+        }
         planNext(retry);
         updateControls();
         if (pending < 0 && linked) checkPending();
@@ -690,6 +814,9 @@ private:
     QThreadPool counter;
     std::unique_ptr<QThread> worker;
     QTimer schedule, refresh;
+    std::unique_ptr<SyncWindow> progress;
+    int attempts = 0, finalPasses = 0;
+    bool checkAfterTransfer = false;
     QElapsedTimer elapsed, countTime;
     std::shared_ptr<TransferState> current;
     Account account;
@@ -723,4 +850,5 @@ CloudController::CloudController(const QString &databasePath, QObject *parent,
 CloudController::~CloudController() = default;
 QWidget *CloudController::settingsWidget() { return d->widget(); }
 void CloudController::start() { d->start(); }
+bool CloudController::quitBlocked() const { return d->quitBlocked(); }
 void CloudController::shutdown() { d->shutdown(); }

@@ -224,7 +224,7 @@ class Transfer {
             const auto match = format.match(item.name);
             if (!match.hasMatch()) continue;
             if (item.revision.isEmpty() || item.size == 0)
-                return stop("A Pretty Presenter file on the drive is incomplete. "
+                return stop("A Pretty Presenter™ file on the drive is incomplete. "
                             "Check the cloud folder before reconnecting.", Result::Reconnect);
             const auto generation = match.captured(1).toLongLong();
             if (generation < listing.generation) continue;
@@ -324,7 +324,9 @@ class Transfer {
         int count = 0;
         for (const auto &name : downloads) {
             report(QString("Checking download %1 of %2…").arg(++count).arg(downloads.size()));
+            if (request.progress) request.progress(count - 1, downloads.size());
             if (!download(name)) return false;
+            if (request.progress) request.progress(count, downloads.size());
         }
         return true;
     }
@@ -446,6 +448,7 @@ class Transfer {
         for (auto it = safe.cbegin(); it != safe.cend(); ++it) {
             if (canceled()) return false;
             report(QString("Moving earlier music files to the trash, %1 of %2…").arg(++handled).arg(safe.size()));
+            if (request.progress) request.progress(handled - 1, safe.size());
             if (!drive.trash(it.key(), it.value())) {
                 if (canceled()) return false;
                 unfinished = true;
@@ -492,6 +495,7 @@ class Transfer {
         report(snapshot ? "Uploading a complete music database…" : "Uploading changes…");
         if (canceled()) return false;
         if (!drive.upload(name, path, {})) return providerError();
+        report("Waiting for the drive to confirm the upload…");
         Listing now;
         if (!list(now)) return false;
         if (now.generation != link.generation)
@@ -589,6 +593,11 @@ qint64 pendingChanges(const QString &databasePath, const Account &account)
     Link link;
     if (!local.open(databasePath, error) || !link.read(local.db, error, false) ||
         link.owner != destination(account)) return -1;
-    return MusicReplica::changesSince(local.db, qMax<qint64>(0, link.sent), error);
+    if (link.sent < 0) return -1;
+    QSqlQuery check(local.db);
+    if (!execute(check, "SELECT 1 FROM cloud_sending WHERE owner=? UNION ALL "
+                        "SELECT 1 FROM cloud_cleanup WHERE owner=? LIMIT 1",
+                 {link.owner, link.owner}, error) || check.next() || check.lastError().isValid()) return -1;
+    return MusicReplica::changesSince(local.db, link.sent, error);
 }
 }

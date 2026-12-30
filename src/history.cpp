@@ -175,7 +175,6 @@ struct History::Data {
     // without scanning every play by the same artist again.
     Track cachedTrack;
     Stats cachedStats;
-    qint64 cachedHeard = 0;
 };
 
 History::History(QObject *parent) : QObject(parent), data(std::make_unique<Data>())
@@ -469,20 +468,13 @@ Stats History::stats(const Track &input)
     if (!d.ready || !input.valid())
         return {};
     const auto track = normalized(input);
-    const bool sameArtist = !track.artist.isEmpty() && d.current.track.artist == track.artist;
-    if (sameRecording(track, d.cachedTrack)) {
-        auto result = d.cachedStats;
-        if (sameArtist)
-            result.artistMs += d.current.heard - d.cachedHeard;
-        return result;
-    }
+    if (sameRecording(track, d.cachedTrack)) return d.cachedStats;
 
     QSqlQuery query(d.database);
     auto sql = QStringLiteral(R"(
         SELECT r.title, r.album, COUNT(CASE WHEN p.heard_ms>=? THEN 1 END),
                MIN(CASE WHEN p.heard_ms>=? THEN p.started END),
-               MAX(CASE WHEN p.heard_ms>=? AND p.id<>? THEN p.started END),
-               SUM(p.heard_ms)
+               MAX(CASE WHEN p.heard_ms>=? AND p.id<>? THEN p.started END)
         FROM history_recording r JOIN history_play p ON p.recording=r.id
         WHERE r.artist=?
     )");
@@ -500,7 +492,7 @@ Stats History::stats(const Track &input)
     Stats result;
     while (query.next()) {
         if (!track.artist.isEmpty())
-            result.artistMs += query.value(5).toLongLong();
+            result.artistPlays += query.value(2).toLongLong();
         if (query.value(0).toString() == track.title && query.value(1).toString() == track.album) {
             result.plays = query.value(2).toLongLong();
             if (!query.isNull(3))
@@ -509,12 +501,9 @@ Stats History::stats(const Track &input)
                 result.previous = QDateTime::fromMSecsSinceEpoch(query.value(4).toLongLong());
         }
     }
-    if (sameArtist)
-        result.artistMs += d.current.heard - d.current.saved;
 
     d.cachedTrack = track;
     d.cachedStats = result;
-    d.cachedHeard = d.current.heard;
     return result;
 }
 
@@ -782,7 +771,7 @@ private:
         text += (active ? tr("    •    Previous play: %1") : tr("    •    Last play: %1"))
                     .arg(formattedDate(stats.previous));
         if (!track.artist.isEmpty())
-            text += tr("\nTime with this artist: %1").arg(formattedTime(stats.artistMs));
+            text += tr("\nArtist plays: %1").arg(stats.artistPlays);
         summary->setText(text);
     }
     History &history;
